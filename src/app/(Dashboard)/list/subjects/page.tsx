@@ -5,9 +5,11 @@ import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
 // import { role, subjectsData } from "@/lib/data";
 import fetchUserRole from "@/lib/fetchUserRole";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { SubjectModel } from "@/lib/db/models";
+import type { Subject, Teacher } from "@/lib/db/types";
+import { contains, parsePage, toPlain } from "@/lib/db/utils";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import { Prisma, Subject, Teacher } from "@prisma/client";
 import Image from "next/image";
 
 // type Subject = {
@@ -54,7 +56,15 @@ async function SubjectListPage({
         <div className="flex items-center gap-2">
           {role === "admin" && (
             <>
-              <FormContainer table="subject" type="update" data={item} />
+              <FormContainer
+                table="subject"
+                type="update"
+                data={{
+                  id: item.id,
+                  name: item.name,
+                  teachers: item.teachers.map((teacher) => teacher.id),
+                }}
+              />
               <FormContainer table="subject" type="delete" id={item.id} />
             </>
           )}
@@ -62,18 +72,19 @@ async function SubjectListPage({
       </td>
     </tr>
   );
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.SubjectWhereInput = {};
+  const query: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
           case "search":
-            query.name = { contains: value, mode: "insensitive" };
+            query.name = contains(value);
             break;
           default:
             break;
@@ -82,16 +93,14 @@ async function SubjectListPage({
     }
   }
 
-  const [subjectData, count] = await prisma.$transaction([
-    prisma.subject.findMany({
-      where: query,
-      include: {
-        teachers: true,
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.subject.count({ where: query }),
+  const [subjectData, count] = await Promise.all([
+    SubjectModel.find(query)
+      .populate("teachers")
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    SubjectModel.countDocuments(query),
   ]);
 
   return (
@@ -115,7 +124,7 @@ async function SubjectListPage({
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={subjectData} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<SubjectList[]>(subjectData)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>

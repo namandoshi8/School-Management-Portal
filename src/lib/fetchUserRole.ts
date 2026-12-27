@@ -1,14 +1,9 @@
-import { auth } from "@clerk/nextjs/server";
+import { requireUser } from "./session";
 
 export default async function fetchUserRole() {
-  const { sessionClaims } = await auth();
-  const role = (sessionClaims?.metadata as { role?: string })?.role;
-  return role;
+  return (await requireUser()).role;
 }
 
 export async function fetchUserId() {
-  const { userId } = await auth();
-  const currentUserId = userId;
-  console.log(currentUserId);
-  return currentUserId;
+  return (await requireUser()).id;
 }

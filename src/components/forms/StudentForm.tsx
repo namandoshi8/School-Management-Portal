@@ -260,11 +260,11 @@ function StudentForm({
                 id: number;
                 name: string;
                 capacity: number;
-                _count: { students: number };
+                studentCount: number;
               }) => (
                 <option value={classItem.id} key={classItem.id}>
                   ({classItem.name} -{" "}
-                  {classItem._count.students + "/" + classItem.capacity}{" "}
+                  {classItem.studentCount + "/" + classItem.capacity}{" "}
                   Capacity)
                 </option>
               )

@@ -4,16 +4,11 @@ import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
 // import { resultsData, role } from "@/lib/data";
 import fetchUserRole from "@/lib/fetchUserRole";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { AssignmentModel, ExamModel, ResultModel, StudentModel } from "@/lib/db/models";
+import type { Assignment, Class, Exam, Lesson, Result, Student, Subject, Teacher } from "@/lib/db/types";
+import { contains, parsePage, toPlain } from "@/lib/db/utils";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import {
-  Class,
-  Prisma,
-  Result,
-  Student,
-  Subject,
-  Teacher,
-} from "@prisma/client";
 import Image from "next/image";
 
 type ResultList = {
@@ -24,6 +19,15 @@ type ResultList = {
   teacher: string;
   class: string;
   startTime: Date;
+};
+
+type WithLesson = {
+  lesson: Lesson & { subject: Subject; class: Class; teacher: Teacher };
+};
+type PopulatedResult = Result & {
+  student: Student;
+  exam: (Exam & WithLesson) | null;
+  assignment: (Assignment & WithLesson) | null;
 };
 
 const columns = [
@@ -94,72 +98,68 @@ async function ResultListPage({
     </tr>
   );
 
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.ResultWhereInput = {};
+  const query: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
-          case "search":
-            // query.title = { contains: value, mode: "insensitive" };
-            query.OR = [
-              { exam: { title: { contains: value, mode: "insensitive" } } },
+          case "search": {
+            const byTitle = { title: contains(value) };
+            query.$or = [
+              { examId: { $in: await ExamModel.distinct("_id", byTitle) } },
               {
-                assignment: { title: { contains: value, mode: "insensitive" } },
+                assignmentId: {
+                  $in: await AssignmentModel.distinct("_id", byTitle),
+                },
               },
-              { student: { name: { contains: value, mode: "insensitive" } } },
-              { score: parseInt(value) },
+              {
+                studentId: {
+                  $in: await StudentModel.distinct("_id", {
+                    name: contains(value),
+                  }),
+                },
+              },
+              ...(Number.isInteger(Number(value))
+                ? [{ score: Number(value) }]
+                : []),
             ];
             break;
+          }
           case "studentId":
             query.studentId = value;
-            break;
-
             break;
         }
       }
     }
   }
 
-  const [resultData, count] = await prisma.$transaction([
-    prisma.result.findMany({
-      where: query,
-      include: {
-        student: true,
-        exam: {
-          include: {
-            lesson: {
-              include: {
-                class: true,
-                subject: true,
-                teacher: true,
-              },
-            },
-          },
+  const [resultData, count] = await Promise.all([
+    ResultModel.find(query)
+      .populate([
+        "student",
+        {
+          path: "exam",
+          populate: { path: "lesson", populate: ["subject", "class", "teacher"] },
         },
-        assignment: {
-          include: {
-            lesson: {
-              include: {
-                class: true,
-                subject: true,
-                teacher: true,
-              },
-            },
-          },
+        {
+          path: "assignment",
+          populate: { path: "lesson", populate: ["subject", "class", "teacher"] },
         },
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.result.count({ where: query }),
+      ])
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    ResultModel.countDocuments(query),
   ]);
 
-  const resultsDatas = resultData.map((result) => {
+  const resultsDatas = toPlain<PopulatedResult[]>(resultData).map((result) => {
     const assessment = result.exam || result.assignment;
     if (!assessment) return null;
 

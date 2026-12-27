@@ -1,27 +1,27 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE, verifySessionToken } from "./lib/sessionToken";
 import { routeAccessMap } from "./lib/settings";
-import { NextResponse } from "next/server";
 
-const matchers = Object.keys(routeAccessMap).map((route) => ({
-  matcher: createRouteMatcher([route]),
-  allowedRoles: routeAccessMap[route],
-}));
+const routes = Object.entries(routeAccessMap);
 
-console.log(matchers);
+export default async function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  // The sign-in page.
+  if (pathname === "/") return NextResponse.next();
 
-export default clerkMiddleware(async (auth, req) => {
-  // if (isProtectedRoute(req)) auth().protect()
+  const session = await verifySessionToken(
+    req.cookies.get(SESSION_COOKIE)?.value
+  );
+  if (!session) return NextResponse.redirect(new URL("/", req.url));
 
-  const { sessionClaims } = await auth();
-
-  const role = (sessionClaims?.metadata as { role?: string })?.role;
-
-  for (const { matcher, allowedRoles } of matchers) {
-    if (matcher(req) && !allowedRoles.includes(role!)) {
-      return NextResponse.redirect(new URL(`/${role}`, req.url));
-    }
+  const match = routes.find(
+    ([route]) => pathname === route || pathname.startsWith(`${route}/`)
+  );
+  if (match && !match[1].includes(session.role)) {
+    return NextResponse.redirect(new URL(`/${session.role}`, req.url));
   }
-});
+  return NextResponse.next();
+}
 
 export const config = {
   matcher: [

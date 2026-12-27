@@ -1,15 +1,14 @@
 import Image from "next/image";
 import CountChart from "./CountChart";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { StudentModel } from "@/lib/db/models";
 
 async function CountChartContainer() {
-  const data = await prisma.student.groupBy({
-    by: ["sex"],
-    _count: true,
-  });
-
-  const boys = data.find((d) => d.sex === "MALE")?._count || 0;
-  const girls = data.find((d) => d.sex === "FEMALE")?._count || 0;
+  await connectDB();
+  const [boys, girls] = await Promise.all([
+    StudentModel.countDocuments({ sex: "MALE" }),
+    StudentModel.countDocuments({ sex: "FEMALE" }),
+  ]);
 
   return (
     <div className="bg-white rounded-xl w-full h-full p-4">

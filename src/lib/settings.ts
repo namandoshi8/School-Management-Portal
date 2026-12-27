@@ -4,16 +4,18 @@ type RouteAccessMap = {
   [key: string]: string[];
 };
 
+// Each entry covers the path and everything below it.
 export const routeAccessMap: RouteAccessMap = {
-  "/admin(.*)": ["admin"],
-  "/student(.*)": ["student"],
-  "/teacher(.*)": ["teacher"],
-  "/parent(.*)": ["parent"],
+  "/admin": ["admin"],
+  "/student": ["student"],
+  "/teacher": ["teacher"],
+  "/parent": ["parent"],
   "/list/teachers": ["admin", "teacher"],
   "/list/students": ["admin", "teacher"],
   "/list/parents": ["admin", "teacher"],
   "/list/subjects": ["admin"],
   "/list/classes": ["admin", "teacher"],
+  "/list/lessons": ["admin", "teacher"],
   "/list/exams": ["admin", "teacher", "student", "parent"],
   "/list/assignments": ["admin", "teacher", "student", "parent"],
   "/list/results": ["admin", "teacher", "student", "parent"],

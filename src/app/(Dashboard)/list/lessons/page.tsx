@@ -4,9 +4,11 @@ import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
 import fetchUserRole from "@/lib/fetchUserRole";
 // import { lessonsData, role } from "@/lib/data";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { LessonModel, ClassModel, SubjectModel, TeacherModel } from "@/lib/db/models";
+import type { Class, Lesson, Subject, Teacher } from "@/lib/db/types";
+import { contains, parseId, parsePage, toPlain } from "@/lib/db/utils";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import { Class, Lesson, Prisma, Subject, Teacher } from "@prisma/client";
 import Image from "next/image";
 
 // type Lesson = {
@@ -67,11 +69,12 @@ async function LessonListPage({
     </tr>
   );
 
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.LessonWhereInput = {};
+  const query: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
@@ -81,15 +84,17 @@ async function LessonListPage({
             query.teacherId = value;
             break;
           case "classId":
-            query.classId = parseInt(value);
+            query.classId = parseId(value);
             break;
-          case "search":
-            query.OR = [
-              { subject: { name: { contains: value, mode: "insensitive" } } },
-              { class: { name: { contains: value, mode: "insensitive" } } },
-              { teacher: { name: { contains: value, mode: "insensitive" } } },
+          case "search": {
+            const byName = { name: contains(value) };
+            query.$or = [
+              { subjectId: { $in: await SubjectModel.distinct("_id", byName) } },
+              { classId: { $in: await ClassModel.distinct("_id", byName) } },
+              { teacherId: { $in: await TeacherModel.distinct("_id", byName) } },
             ];
             break;
+          }
           default:
             break;
         }
@@ -97,18 +102,14 @@ async function LessonListPage({
     }
   }
 
-  const [lessonData, count] = await prisma.$transaction([
-    prisma.lesson.findMany({
-      where: query,
-      include: {
-        teacher: true,
-        class: true,
-        subject: true,
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.lesson.count({ where: query }),
+  const [lessonData, count] = await Promise.all([
+    LessonModel.find(query)
+      .populate(["subject", "class", "teacher"])
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    LessonModel.countDocuments(query),
   ]);
 
   return (
@@ -130,7 +131,7 @@ async function LessonListPage({
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={lessonData} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<LessonList[]>(lessonData)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>

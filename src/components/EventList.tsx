@@ -1,16 +1,20 @@
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { EventModel } from "@/lib/db/models";
+import type { Event } from "@/lib/db/types";
+import { toPlain } from "@/lib/db/utils";
 
 async function EventList({ dateParam }: { dateParam: string | undefined }) {
   const date = dateParam ? new Date(dateParam) : new Date();
 
-  const data = await prisma.event.findMany({
-    where: {
+  await connectDB();
+  const data = toPlain<Event[]>(
+    await EventModel.find({
       startTime: {
-        gte: new Date(date.setHours(0, 0, 0, 0)),
-        lte: new Date(date.setHours(23, 59, 59, 999)),
+        $gte: new Date(date.setHours(0, 0, 0, 0)),
+        $lte: new Date(date.setHours(23, 59, 59, 999)),
       },
-    },
-  });
+    }).lean()
+  );
 
   return data.map((event) => (
     <div

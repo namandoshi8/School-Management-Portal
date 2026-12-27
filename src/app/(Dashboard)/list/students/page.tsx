@@ -3,11 +3,12 @@ import FormContainer from "@/components/FormContainer";
 import Pagination from "@/components/Pagination";
 import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
-import { role, studentsData } from "@/lib/data";
 import fetchUserRole from "@/lib/fetchUserRole";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { StudentModel, LessonModel } from "@/lib/db/models";
+import type { Class, Student } from "@/lib/db/types";
+import { contains, parsePage, toPlain } from "@/lib/db/utils";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import { Class, Prisma, Student } from "@prisma/client";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -103,27 +104,24 @@ async function StudentListPage({
       </td>
     </tr>
   );
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.StudentWhereInput = {};
+  const query: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
           case "teacherId":
-            query.class = {
-              lessons: {
-                some: {
-                  teacherId: value,
-                },
-              },
+            query.classId = {
+              $in: await LessonModel.distinct("classId", { teacherId: value }),
             };
             break;
           case "search":
-            query.name = { contains: value, mode: "insensitive" };
+            query.name = contains(value);
             break;
           default:
             break;
@@ -132,16 +130,14 @@ async function StudentListPage({
     }
   }
 
-  const [studentData, count] = await prisma.$transaction([
-    prisma.student.findMany({
-      where: query,
-      include: {
-        class: true,
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.student.count({ where: { ...query } }),
+  const [studentData, count] = await Promise.all([
+    StudentModel.find(query)
+      .populate("class")
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    StudentModel.countDocuments(query),
   ]);
 
   return (
@@ -168,7 +164,7 @@ async function StudentListPage({
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={studentData} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<StudentList[]>(studentData)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>

@@ -5,10 +5,11 @@ import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
 import fetchUserRole from "@/lib/fetchUserRole";
 // import { classesData, role } from "@/lib/data";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { ClassModel } from "@/lib/db/models";
+import type { Class, Grade, Teacher } from "@/lib/db/types";
+import { contains, parsePage, toPlain } from "@/lib/db/utils";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import { auth } from "@clerk/nextjs/server";
-import { Class, Grade, Prisma, Teacher } from "@prisma/client";
 import Image from "next/image";
 
 // type Class = {
@@ -74,18 +75,19 @@ async function ClassListPage({
       </td>
     </tr>
   );
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.ClassWhereInput = {};
+  const query: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
           case "search":
-            query.name = { contains: value, mode: "insensitive" };
+            query.name = contains(value);
             break;
           default:
             break;
@@ -94,17 +96,14 @@ async function ClassListPage({
     }
   }
 
-  const [classData, count] = await prisma.$transaction([
-    prisma.class.findMany({
-      where: query,
-      include: {
-        supervisor: true,
-        grade: true,
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.class.count({ where: query }),
+  const [classData, count] = await Promise.all([
+    ClassModel.find(query)
+      .populate(["supervisor", "grade"])
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    ClassModel.countDocuments(query),
   ]);
 
   return (
@@ -126,7 +125,7 @@ async function ClassListPage({
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={classData} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<ClassList[]>(classData)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>

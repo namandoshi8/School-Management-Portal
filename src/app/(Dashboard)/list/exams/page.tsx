@@ -1,12 +1,14 @@
-import FormModal from "@/components/FormModal";
+import FormContainer from "@/components/FormContainer";
 import Pagination from "@/components/Pagination";
 import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
 // import { examsData, role } from "@/lib/data";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { ExamModel, LessonModel, SubjectModel } from "@/lib/db/models";
+import type { Class, Exam, Lesson, Subject, Teacher } from "@/lib/db/types";
+import { contains, parseId, parsePage, toPlain } from "@/lib/db/utils";
+import fetchUserRole from "@/lib/fetchUserRole";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import { auth } from "@clerk/nextjs/server";
-import { Class, Exam, Lesson, Prisma, Subject, Teacher } from "@prisma/client";
 import Image from "next/image";
 
 // type Exam = {
@@ -51,8 +53,7 @@ async function ExamListPage({
 }: {
   searchParams: { [key: string]: string | undefined };
 }) {
-  const { sessionClaims } = await auth();
-  const role = (sessionClaims?.metadata as { role?: string })?.role;
+  const role = await fetchUserRole();
 
   const renderRow = (item: ExamList) => (
     <tr
@@ -69,38 +70,39 @@ async function ExamListPage({
       </td>
       <td>
         <div className="flex items-center gap-2">
-          {role === "admin" ||
-            (role === "teacher" && (
-              <>
-                <FormModal table="exam" type="update" data={item} />
-                <FormModal table="exam" type="delete" id={item.id} />
-              </>
-            ))}
+          {(role === "admin" || role === "teacher") && (
+            <>
+              <FormContainer table="exam" type="update" data={item} />
+              <FormContainer table="exam" type="delete" id={item.id} />
+            </>
+          )}
         </div>
       </td>
     </tr>
   );
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.ExamWhereInput = {};
+  const query: Record<string, any> = {};
+  const lessonFilter: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
           case "search":
-            // query.title = { contains: value, mode: "insensitive" };
-            query.lesson = {
-              subject: { name: { contains: value, mode: "insensitive" } },
+            lessonFilter.subjectId = {
+              $in: await SubjectModel.distinct("_id", { name: contains(value) }),
             };
             break;
           case "classId":
-            query.lesson = { classId: parseInt(value) };
+            lessonFilter.classId = parseId(value);
             break;
           case "teacherId":
-            query.lesson = { teacherId: value };
+            lessonFilter.teacherId = value;
+            break;
           default:
             break;
         }
@@ -108,23 +110,18 @@ async function ExamListPage({
     }
   }
 
-  const [examData, count] = await prisma.$transaction([
-    prisma.exam.findMany({
-      where: query,
-      include: {
-        lesson: {
-          include: {
-            class: true,
-            subject: true,
-            teacher: true,
-          },
-        },
-      },
+  if (Object.keys(lessonFilter).length > 0) {
+    query.lessonId = { $in: await LessonModel.distinct("_id", lessonFilter) };
+  }
 
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.exam.count({ where: query }),
+  const [examData, count] = await Promise.all([
+    ExamModel.find(query)
+      .populate({ path: "lesson", populate: ["subject", "class", "teacher"] })
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    ExamModel.countDocuments(query),
   ]);
 
   return (
@@ -141,13 +138,14 @@ async function ExamListPage({
             <button className="w-8 h-8 flex items-center justify-center rounded-full bg-Yellow">
               <Image src="/sort.png" alt="" width={14} height={14} />
             </button>
-            {role === "admin" ||
-              (role === "teacher" && <FormModal table="exam" type="create" />)}
+            {(role === "admin" || role === "teacher") && (
+              <FormContainer table="exam" type="create" />
+            )}
           </div>
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={examData} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<ExamList[]>(examData)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>

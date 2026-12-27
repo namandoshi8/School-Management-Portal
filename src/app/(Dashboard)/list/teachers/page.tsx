@@ -1,14 +1,14 @@
-"use server";
 import FormContainer from "@/components/FormContainer";
 // import FormModal from "@/components/FormModal";
 import Pagination from "@/components/Pagination";
 import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
-import { role, teachersData } from "@/lib/data";
 import fetchUserRole from "@/lib/fetchUserRole";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { TeacherModel, LessonModel } from "@/lib/db/models";
+import type { Class, Subject, Teacher } from "@/lib/db/types";
+import { contains, parseId, parsePage, toPlain } from "@/lib/db/utils";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import { Class, Prisma, Subject, Teacher } from "@prisma/client";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -107,31 +107,32 @@ async function TeacherListPage({
             // <button className="w-7 h-7 flex items-center justify-center rounded-full bg-Purple">
             //   <Image src="/delete.png" alt="" width={16} height={16} />
             // </button>
-            <FormContainer table="teacher" type="delete" id={Number(item.id)} />
+            <FormContainer table="teacher" type="delete" id={item.id} />
           )}
         </div>
       </td>
     </tr>
   );
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.TeacherWhereInput = {};
+  const query: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
           case "classId":
-            query.lessons = {
-              some: {
-                classId: parseInt(value),
-              },
+            query._id = {
+              $in: await LessonModel.distinct("teacherId", {
+                classId: parseId(value),
+              }),
             };
             break;
           case "search":
-            query.name = { contains: value, mode: "insensitive" };
+            query.name = contains(value);
             break;
           default:
             break;
@@ -140,26 +141,15 @@ async function TeacherListPage({
     }
   }
 
-  const [teacher, count] = await prisma.$transaction([
-    prisma.teacher.findMany({
-      where: { ...query },
-      // lessons: {
-      //   some: { classId: parseInt(queryParams.classId!) },
-      // },
-      // },
-      include: {
-        subjects: true,
-        classes: true,
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.teacher.count({ where: { ...query } }),
+  const [teacher, count] = await Promise.all([
+    TeacherModel.find(query)
+      .populate(["subjects", "classes"])
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    TeacherModel.countDocuments(query),
   ]);
-
-  console.log(searchParams);
-  console.log(teacher);
-  console.log(count);
 
   return (
     <div className="bg-white p-4 rounded-md flex-1 m-4 mt-0">
@@ -185,7 +175,7 @@ async function TeacherListPage({
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={teacher} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<TeacherList[]>(teacher)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>

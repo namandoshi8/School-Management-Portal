@@ -1,4 +1,5 @@
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { LessonModel } from "@/lib/db/models";
 import BigCalendar from "./BigCalender";
 import { adjustScheduleToCurrentWeek } from "@/lib/utils";
 
@@ -9,13 +10,8 @@ async function BigCalendarContainer({
   type: "teacherId" | "classId";
   id: string | number;
 }) {
-  const dataRes = await prisma.lesson.findMany({
-    where: {
-      ...(type === "teacherId"
-        ? { teacherId: id as string }
-        : { classId: id as number }),
-    },
-  });
+  await connectDB();
+  const dataRes = await LessonModel.find({ [type]: id }).lean();
 
   const data = dataRes.map((lesson) => ({
     title: lesson.name,

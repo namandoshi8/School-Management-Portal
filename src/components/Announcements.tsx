@@ -1,29 +1,31 @@
 import fetchUserRole, { fetchUserId } from "@/lib/fetchUserRole";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { AnnouncementModel, LessonModel, StudentModel } from "@/lib/db/models";
+import type { Announcement } from "@/lib/db/types";
+import { toPlain } from "@/lib/db/utils";
 
 async function Announcements() {
   const userId = await fetchUserId();
   const role = await fetchUserRole();
 
-  const roleConditions = {
-    admin: {},
-    teacher: { lessons: { some: { teacherId: userId! } } },
-    student: { students: { some: { id: userId! } } },
-    parent: { students: { some: { parentId: userId! } } },
-  };
+  await connectDB();
 
-  const data = await prisma.announcement.findMany({
-    take: 3,
-    orderBy: { date: "desc" },
-    where: {
-      ...(role !== "admin" && {
-        OR: [
-          { classId: null },
-          { class: roleConditions[role as keyof typeof roleConditions] || {} },
-        ],
-      }),
-    },
-  });
+  let query = {};
+  if (role !== "admin") {
+    const classIds =
+      role === "teacher"
+        ? await LessonModel.distinct("classId", { teacherId: userId })
+        : await StudentModel.distinct(
+            "classId",
+            role === "parent" ? { parentId: userId } : { _id: userId }
+          );
+    // A null class means the announcement is for the whole school.
+    query = { classId: { $in: [null, ...classIds] } };
+  }
+
+  const data = toPlain<Announcement[]>(
+    await AnnouncementModel.find(query).sort({ date: -1 }).limit(3).lean()
+  );
 
   return (
     <div className="bg-white p-4 rounded-md">

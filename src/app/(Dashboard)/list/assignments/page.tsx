@@ -5,10 +5,12 @@ import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
 import fetchUserRole, { fetchUserId } from "@/lib/fetchUserRole";
 // import { assignmentsData, role } from "@/lib/data";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { AssignmentModel, LessonModel, StudentModel, SubjectModel } from "@/lib/db/models";
+import type { Assignment, Class, Subject, Teacher } from "@/lib/db/types";
+import { contains, parseId, parsePage, toPlain } from "@/lib/db/utils";
 import { ITEM_PER_PAGE } from "@/lib/settings";
 
-import { Assignment, Class, Prisma, Subject, Teacher } from "@prisma/client";
 import Image from "next/image";
 
 // type Assignment = {
@@ -86,31 +88,29 @@ async function AssignmentListPage({
     </tr>
   );
 
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.AssignmentWhereInput = {};
-
-  query.lesson = {};
-  // query.lesson = {};
+  const query: Record<string, any> = {};
+  const lessonFilter: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
           case "search":
-            // query.title = { contains: value, mode: "insensitive" };
-            query.lesson.subject = {
-              name: { contains: value, mode: "insensitive" },
+            lessonFilter.subjectId = {
+              $in: await SubjectModel.distinct("_id", { name: contains(value) }),
             };
-
             break;
           case "classId":
-            query.lesson.classId = parseInt(value);
+            lessonFilter.classId = parseId(value);
             break;
           case "teacherId":
-            query.lesson.teacherId = value;
+            lessonFilter.teacherId = value;
+            break;
           default:
             break;
         }
@@ -122,46 +122,38 @@ async function AssignmentListPage({
     case "admin":
       break;
     case "teacher":
-      query.lesson.teacherId = userId!;
+      lessonFilter.teacherId = userId;
       break;
     case "student":
-      query.lesson.class = {
-        students: {
-          some: {
-            id: userId!,
-          },
-        },
-      };
+      lessonFilter.$and = [
+        { classId: { $in: await StudentModel.distinct("classId", { _id: userId }) } },
+      ];
       break;
     case "parent":
-      query.lesson.class = {
-        students: {
-          some: {
-            parentId: userId!,
+      lessonFilter.$and = [
+        {
+          classId: {
+            $in: await StudentModel.distinct("classId", { parentId: userId }),
           },
         },
-      };
+      ];
       break;
     default:
       break;
   }
 
-  const [assignmentData, count] = await prisma.$transaction([
-    prisma.assignment.findMany({
-      where: query,
-      include: {
-        lesson: {
-          include: {
-            subject: true,
-            class: true,
-            teacher: true,
-          },
-        },
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.assignment.count({ where: query }),
+  if (Object.keys(lessonFilter).length > 0) {
+    query.lessonId = { $in: await LessonModel.distinct("_id", lessonFilter) };
+  }
+
+  const [assignmentData, count] = await Promise.all([
+    AssignmentModel.find(query)
+      .populate({ path: "lesson", populate: ["subject", "class", "teacher"] })
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    AssignmentModel.countDocuments(query),
   ]);
 
   return (
@@ -187,7 +179,7 @@ async function AssignmentListPage({
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={assignmentData} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<AssignmentList[]>(assignmentData)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>

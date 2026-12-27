@@ -1,6 +1,7 @@
 import Image from "next/image";
 import AttendanceChart from "./AttendanceChart";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { AttendanceModel } from "@/lib/db/models";
 
 async function AttendanceChartContainer() {
   const today = new Date();
@@ -11,17 +12,10 @@ async function AttendanceChartContainer() {
 
   lastMonday.setDate(today.getDate() - daysSinceMonday);
 
-  const resData = await prisma.attendance.findMany({
-    where: {
-      date: {
-        gte: lastMonday,
-      },
-    },
-    select: {
-      date: true,
-      present: true,
-    },
-  });
+  await connectDB();
+  const resData = await AttendanceModel.find({ date: { $gte: lastMonday } })
+    .select("date present")
+    .lean();
 
   // console.log(data)
 

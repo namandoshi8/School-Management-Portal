@@ -4,15 +4,18 @@ import CountChartContainer from "@/components/CountChartContainer";
 import EventCalendarContainer from "@/components/EventCalenderContainer";
 import FinanceChart from "@/components/FinanceChart";
 import UserCard from "@/components/UserCard";
+import { requireUser } from "@/lib/session";
 // import EventCalendar from "@/components/EventCalendar";
 // import AttendanceChart from "@/components/AttendanceChart";
 // import CountChart from "@/components/CountChart";
 
-function AdminPage({
+async function AdminPage({
   searchParams,
 }: {
   searchParams: { [keys: string]: string | undefined };
 }) {
+  await requireUser();
+
   return (
     <div className="p-4 flex gap-4 flex-col md:flex-row">
       {/* LEFT */}

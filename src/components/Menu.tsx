@@ -1,5 +1,5 @@
-import { role } from "@/lib/data";
-import { currentUser } from "@clerk/nextjs/server";
+import { logout } from "@/lib/authActions";
+import { requireUser } from "@/lib/session";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -119,8 +119,7 @@ const menuItems = [
 ];
 
 async function Menu() {
-  const user = await currentUser();
-  const role = user?.publicMetadata.role as string;
+  const { role } = await requireUser();
   return (
     <div className="mt-4 text-sm">
       {menuItems.map((i) => (
@@ -129,6 +128,16 @@ async function Menu() {
             {i.title}
           </span>
           {i.items.map((item) => {
+            if (item.href === "/logout") {
+              return (
+                <form action={logout} key={item.label}>
+                  <button className="w-full flex items-center justify-center lg:justify-start gap-4 text-gray-500 py-2 md:px-2 rounded-md hover:bg-lamaSkyLight">
+                    <Image src={item.icon} alt="" width={20} height={20} />
+                    <span className="hidden lg:block">{item.label}</span>
+                  </button>
+                </form>
+              );
+            }
             if (item.visible.includes(role)) {
               return (
                 <Link

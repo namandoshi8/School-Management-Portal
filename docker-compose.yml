@@ -1,9 +1,30 @@
-version: "3.8"
-
 services:
+  mongo:
+    image: mongo:8
+    container_name: school_mongo
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  app:
+    build: .
+    container_name: schooldashboard_nextjs
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/school
+    depends_on:
+      - mongo
+
+  # The old database, only needed to run `npm run db:migrate-from-postgres`:
+  #   docker compose --profile legacy up -d postgress
+  # Delete this service and the postgres_data volume once you have migrated.
   postgress:
     image: postgres:17
     container_name: postgres_db
+    profiles: ["legacy"]
     environment:
       POSTGRES_USER: naman
       POSTGRES_PASSWORD: nannu123
@@ -13,15 +34,6 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
-  app:
-    build: .
-    container_name: schooldashboard_nextjs
-    ports:
-      - "3000:3000"
-    environment:
-      - DATABASE_URL: postgresql://naman:nannu123@localhost:5433/school
-    depends_on:
-      - postgres
-
 volumes:
+  mongo_data:
   postgres_data:

@@ -1,7 +1,14 @@
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import {
+  ClassModel,
+  GradeModel,
+  LessonModel,
+  SubjectModel,
+  TeacherModel,
+} from "@/lib/db/models";
+import { toPlain } from "@/lib/db/utils";
 import FormModal from "./FormModal";
-import { auth } from "@clerk/nextjs/server";
-import fetchUserRole, { fetchUserId } from "@/lib/fetchUserRole";
+import { requireUser } from "@/lib/session";
 
 export type FormContainerProps = {
   table:
@@ -25,48 +32,49 @@ export type FormContainerProps = {
 async function FormContainer({ table, type, data, id }: FormContainerProps) {
   let relatedData = {};
 
-  const role = await fetchUserRole();
-  const currentUserId = await fetchUserId();
+  const user = await requireUser();
 
   if (type !== "delete") {
+    await connectDB();
     switch (table) {
       case "subject":
-        const subjectTeachers = await prisma.teacher.findMany({
-          select: { id: true, name: true, surname: true },
-        });
+        const subjectTeachers = toPlain(
+          await TeacherModel.find().select("name surname").lean(),
+        );
         relatedData = { teachers: subjectTeachers };
         break;
       case "class":
-        const classGrades = await prisma.grade.findMany({
-          select: { id: true, level: true },
-        });
-        const classTeachers = await prisma.teacher.findMany({
-          select: { id: true, name: true, surname: true },
-        });
+        const classGrades = toPlain(
+          await GradeModel.find().select("level").lean(),
+        );
+        const classTeachers = toPlain(
+          await TeacherModel.find().select("name surname").lean(),
+        );
         relatedData = { teachers: classTeachers, grades: classGrades };
         break;
       case "teacher":
-        const teacherSubjects = await prisma.subject.findMany({
-          select: { id: true, name: true },
-        });
+        const teacherSubjects = toPlain(
+          await SubjectModel.find().select("name").lean(),
+        );
         relatedData = { subjects: teacherSubjects };
         break;
       case "student":
-        const studentGrades = await prisma.grade.findMany({
-          select: { id: true, level: true },
-        });
-        const studentClasses = await prisma.class.findMany({
-          include: { _count: { select: { students: true } } },
-        });
+        const studentGrades = toPlain(
+          await GradeModel.find().select("level").lean(),
+        );
+        const studentClasses = toPlain(
+          await ClassModel.find().populate("studentCount").lean(),
+        );
         relatedData = { classes: studentClasses, grades: studentGrades };
         break;
       case "exam":
-        const examLessons = await prisma.lesson.findMany({
-          where: {
-            ...(role === "teacher" ? { teacherId: currentUserId! } : {}),
-          },
-          select: { id: true, name: true },
-        });
+        const examLessons = toPlain(
+          await LessonModel.find(
+            user.role === "teacher" ? { teacherId: user.id } : {},
+          )
+            .select("name")
+            .lean(),
+        );
         relatedData = { lessons: examLessons };
         break;
 

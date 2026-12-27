@@ -4,10 +4,11 @@ import BigCalendar from "@/components/BigCalender";
 import FormContainer from "@/components/FormContainer";
 // import FormModal from "@/components/FormModal";
 import Performance from "@/components/Performance";
-import { role } from "@/lib/data";
 import fetchUserRole from "@/lib/fetchUserRole";
-import prisma from "@/lib/prisma";
-import { Teacher } from "@prisma/client";
+import connectDB from "@/lib/db/connect";
+import { TeacherModel } from "@/lib/db/models";
+import type { Teacher } from "@/lib/db/types";
+import { toPlain } from "@/lib/db/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,22 +20,14 @@ async function SingleTeacherPage({
 }) {
   const role = await fetchUserRole();
 
-  const teacher:
-    | (Teacher & {
-        _count: { subjects: number; lessons: number; classes: number };
-      })
-    | null = await prisma.teacher.findUnique({
-    where: { id },
-    include: {
-      _count: {
-        select: {
-          subjects: true,
-          lessons: true,
-          classes: true,
-        },
-      },
-    },
-  });
+  await connectDB();
+  const teacher = toPlain<
+    (Teacher & { lessonCount: number; classCount: number }) | null
+  >(
+    await TeacherModel.findById(id)
+      .populate(["lessonCount", "classCount"])
+      .lean()
+  );
 
   if (!teacher) {
     return notFound();
@@ -64,7 +57,14 @@ async function SingleTeacherPage({
                   {teacher.name + " " + teacher.surname}
                 </h1>
                 {role === "admin" && (
-                  <FormContainer table="teacher" type="update" data={teacher} />
+                  <FormContainer
+                    table="teacher"
+                    type="update"
+                    data={{
+                      ...teacher,
+                      subjects: teacher.subjectIds.map(String),
+                    }}
+                  />
                 )}
               </div>
               <p className="text-sm text-gray-500">
@@ -119,7 +119,7 @@ async function SingleTeacherPage({
               />
               <div className="">
                 <h1 className="text-xl font-semibold">
-                  {teacher._count.subjects}
+                  {teacher.subjectIds.length}
                 </h1>
                 <span className="text-sm text-gray-400">Branches</span>
               </div>
@@ -135,7 +135,7 @@ async function SingleTeacherPage({
               />
               <div className="">
                 <h1 className="text-xl font-semibold">
-                  {teacher._count.lessons}
+                  {teacher.lessonCount}
                 </h1>
                 <span className="text-sm text-gray-400">Lessons</span>
               </div>
@@ -151,7 +151,7 @@ async function SingleTeacherPage({
               />
               <div className="">
                 <h1 className="text-xl font-semibold">
-                  {teacher._count.classes}
+                  {teacher.classCount}
                 </h1>
                 <span className="text-sm text-gray-400">Classes</span>
               </div>

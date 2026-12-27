@@ -4,9 +4,11 @@ import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
 import fetchUserRole, { fetchUserId } from "@/lib/fetchUserRole";
 // import { announcementsData, role } from "@/lib/data";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { AnnouncementModel } from "@/lib/db/models";
+import type { Announcement, Class } from "@/lib/db/types";
+import { contains, parsePage, toPlain } from "@/lib/db/utils";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import { Announcement, Class, Prisma } from "@prisma/client";
 import Image from "next/image";
 
 // type Announcement = {
@@ -68,18 +70,19 @@ async function AnnouncementListPage({
       </td>
     </tr>
   );
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.AnnouncementWhereInput = {};
+  const query: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
           case "search":
-            query.title = { contains: value, mode: "insensitive" };
+            query.title = contains(value);
             break;
           default:
             break;
@@ -88,16 +91,14 @@ async function AnnouncementListPage({
     }
   }
 
-  const [announcementData, count] = await prisma.$transaction([
-    prisma.announcement.findMany({
-      where: query,
-      include: {
-        class: true,
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.announcement.count({ where: { ...query } }),
+  const [announcementData, count] = await Promise.all([
+    AnnouncementModel.find(query)
+      .populate("class")
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    AnnouncementModel.countDocuments(query),
   ]);
 
   return (
@@ -123,7 +124,7 @@ async function AnnouncementListPage({
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={announcementData} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<AnnouncementList[]>(announcementData)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>

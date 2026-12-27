@@ -1,4 +1,5 @@
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { AdminModel, ParentModel, StudentModel, TeacherModel } from "@/lib/db/models";
 import Image from "next/image";
 
 async function UserCard({
@@ -7,14 +8,14 @@ async function UserCard({
   type: "student" | "teacher" | "parent" | "admin";
 }) {
   const modelMap: Record<typeof type, any> = {
-    student: prisma.student,
-    teacher: prisma.teacher,
-    parent: prisma.parent,
-    admin: prisma.admin,
+    student: StudentModel,
+    teacher: TeacherModel,
+    parent: ParentModel,
+    admin: AdminModel,
   };
 
-  const data = await modelMap[type].count();
-  console.log(data);
+  await connectDB();
+  const data = await modelMap[type].countDocuments();
 
   return (
     <div className="rounded-2xl odd:bg-Purple even:bg-Yellow p-4 flex-1 min-w-[130px]">

@@ -4,9 +4,10 @@ import FormContainer from "@/components/FormContainer";
 import Performance from "@/components/Performance";
 import StudentAttendanceCard from "@/components/StudentAttendanceCard";
 import fetchUserRole from "@/lib/fetchUserRole";
-import prisma from "@/lib/prisma";
-import { auth } from "@clerk/nextjs/server";
-import { Class, Student } from "@prisma/client";
+import connectDB from "@/lib/db/connect";
+import { StudentModel } from "@/lib/db/models";
+import type { Class, Student } from "@/lib/db/types";
+import { toPlain } from "@/lib/db/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,18 +19,15 @@ async function SingleStudentPage({
   params: { id: string };
 }) {
   const role = await fetchUserRole();
-  console.log(role);
 
-  const student:
-    | (Student & {
-        class: Class & { _count: { lessons: number } };
-      })
-    | null = await prisma.student.findUnique({
-    where: { id },
-    include: {
-      class: { include: { _count: { select: { lessons: true } } } },
-    },
-  });
+  await connectDB();
+  const student = toPlain<
+    (Student & { class: Class & { lessonCount: number } }) | null
+  >(
+    await StudentModel.findById(id)
+      .populate({ path: "class", populate: "lessonCount" })
+      .lean()
+  );
 
   if (!student) {
     return notFound();
@@ -128,7 +126,7 @@ async function SingleStudentPage({
               />
               <div className="">
                 <h1 className="text-xl font-semibold">
-                  {student.class._count.lessons}
+                  {student.class.lessonCount}
                 </h1>
                 <span className="text-sm text-gray-400">Lessons</span>
               </div>

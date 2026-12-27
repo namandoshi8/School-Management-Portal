@@ -2,7 +2,31 @@
 
 ## Getting Started
 
-First, run the development server:
+Copy `.env.example` to `.env`, fill it in, and start MongoDB:
+
+```bash
+docker compose up -d mongo
+```
+
+Then fill the database in one of these ways:
+
+```bash
+# Demo data; every demo user (admin1, teacher1, student1, parentId1, ...) gets this password
+SEED_PASSWORD=choose-one npm run db:seed
+
+# Data from the old Postgres database (needs DATABASE_URL). The Clerk CSV export
+# is optional and carries over existing passwords.
+npm run db:migrate-from-postgres -- --clerk-export users.csv
+```
+
+Set a password for an existing user, or create an admin:
+
+```bash
+npm run user:set -- <username>
+npm run user:set -- <username> --create-admin
+```
+
+Run the development server:
 
 ```bash
 npm run dev

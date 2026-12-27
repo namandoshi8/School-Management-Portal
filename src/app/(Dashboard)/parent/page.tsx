@@ -1,17 +1,18 @@
 import Announcements from "@/components/Announcements";
 import BigCalendarContainer from "@/components/BigCalendarContainer";
 import { fetchUserId } from "@/lib/fetchUserRole";
-import prisma from "@/lib/prisma";
-import { auth } from "@clerk/nextjs/server";
+import connectDB from "@/lib/db/connect";
+import { StudentModel } from "@/lib/db/models";
+import type { Student } from "@/lib/db/types";
+import { toPlain } from "@/lib/db/utils";
 
 async function ParentPage() {
   const currentUserId = await fetchUserId();
 
-  const students = await prisma.student.findMany({
-    where: {
-      parentId: currentUserId!,
-    },
-  });
+  await connectDB();
+  const students = toPlain<Student[]>(
+    await StudentModel.find({ parentId: currentUserId }).lean()
+  );
 
   return (
     <div className="flex-1 p-4 flex gap-4 flex-col xl:flex-row">

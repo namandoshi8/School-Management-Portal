@@ -3,10 +3,12 @@ import Pagination from "@/components/Pagination";
 import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
 // import { eventsData, role } from "@/lib/data";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { EventModel } from "@/lib/db/models";
+import type { Class, Event } from "@/lib/db/types";
+import { contains, parsePage, toPlain } from "@/lib/db/utils";
+import fetchUserRole from "@/lib/fetchUserRole";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import { auth } from "@clerk/nextjs/server";
-import { Class, Event, Prisma } from "@prisma/client";
 import Image from "next/image";
 
 // type Event = {
@@ -48,21 +50,20 @@ const columns = [
   },
 ];
 
-type EventList = Event & { class: Class };
+type EventList = Event & { class: Class | null };
 async function EventListPage({
   searchParams,
 }: {
   searchParams: { [key: string]: string | undefined };
 }) {
-  const { sessionClaims } = await auth();
-  const role = (sessionClaims?.metadata as { role?: string })?.role;
+  const role = await fetchUserRole();
   const renderRow = (item: EventList) => (
     <tr
       key={item.id}
       className="border-b border-gray-200 even:bg-slate-50 text-sm hover:bg-PurpleLight"
     >
       <td className="flex items-center gap-4 p-4">{item.title}</td>
-      <td>{item.class.name}</td>
+      <td>{item.class?.name}</td>
       <td className="hidden md:table-cell">
         {new Intl.DateTimeFormat("en-US").format(item.startTime)}
       </td>
@@ -93,18 +94,19 @@ async function EventListPage({
     </tr>
   );
 
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.EventWhereInput = {};
+  const query: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
           case "search":
-            query.title = { contains: value, mode: "insensitive" };
+            query.title = contains(value);
             break;
           default:
             break;
@@ -113,16 +115,14 @@ async function EventListPage({
     }
   }
 
-  const [eventData, count] = await prisma.$transaction([
-    prisma.event.findMany({
-      where: query,
-      include: {
-        class: true,
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.event.count({ where: { ...query } }),
+  const [eventData, count] = await Promise.all([
+    EventModel.find(query)
+      .populate("class")
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    EventModel.countDocuments(query),
   ]);
 
   return (
@@ -144,7 +144,7 @@ async function EventListPage({
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={eventData} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<EventList[]>(eventData)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>

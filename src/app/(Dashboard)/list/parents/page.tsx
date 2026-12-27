@@ -3,11 +3,12 @@ import FormContainer from "@/components/FormContainer";
 import Pagination from "@/components/Pagination";
 import Table from "@/components/Table";
 import TableSearch from "@/components/TableSearch";
-import { parentsData, role } from "@/lib/data";
 import fetchUserRole from "@/lib/fetchUserRole";
-import prisma from "@/lib/prisma";
+import connectDB from "@/lib/db/connect";
+import { ParentModel } from "@/lib/db/models";
+import type { Parent, Student } from "@/lib/db/types";
+import { contains, parsePage, toPlain } from "@/lib/db/utils";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import { Parent, Prisma, Student } from "@prisma/client";
 import Image from "next/image";
 
 // type Parent = {
@@ -83,18 +84,19 @@ async function ParentListPage({
     </tr>
   );
 
+  await connectDB();
   const { page, ...queryParams } = searchParams;
 
-  const p = page ? Number(page) : 1;
+  const { p, skip } = parsePage(page);
 
-  const query: Prisma.ParentWhereInput = {};
+  const query: Record<string, any> = {};
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
       if (value !== undefined) {
         switch (key) {
           case "search":
-            query.name = { contains: value, mode: "insensitive" };
+            query.name = contains(value);
             break;
           default:
             break;
@@ -103,16 +105,14 @@ async function ParentListPage({
     }
   }
 
-  const [parentData, count] = await prisma.$transaction([
-    prisma.parent.findMany({
-      where: query,
-      include: {
-        students: true,
-      },
-      take: ITEM_PER_PAGE,
-      skip: ITEM_PER_PAGE * (p - 1), //pagination
-    }),
-    prisma.parent.count({ where: { ...query } }),
+  const [parentData, count] = await Promise.all([
+    ParentModel.find(query)
+      .populate("students")
+      .sort({ _id: 1 })
+      .skip(skip)
+      .limit(ITEM_PER_PAGE)
+      .lean(),
+    ParentModel.countDocuments(query),
   ]);
 
   return (
@@ -136,7 +136,7 @@ async function ParentListPage({
         </div>
       </div>
       {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={parentData} />
+      <Table columns={columns} renderRow={renderRow} data={toPlain<ParentList[]>(parentData)} />
       {/* PAGINATION */}
       <Pagination page={p} count={count} />
     </div>
