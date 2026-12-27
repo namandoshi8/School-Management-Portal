@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  CanvasTexture,
   CatmullRomCurve3,
   Color,
   CylinderGeometry,
@@ -12,8 +13,10 @@ import {
   Object3D,
   PCFShadowMap,
   PerspectiveCamera,
+  PlaneGeometry,
   Scene,
   SphereGeometry,
+  SRGBColorSpace,
   TubeGeometry,
   Vector3,
   WebGLRenderer,
@@ -186,6 +189,56 @@ function buildBus() {
   return group;
 }
 
+/** The sign's lettering, in the page's own font. */
+function drawSign(text: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 184;
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 8;
+  const context = canvas.getContext("2d");
+  if (context) {
+    context.fillStyle = NAVY;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = WHITE;
+    context.font = `700 112px ${getComputedStyle(document.body).fontFamily}`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(text, canvas.width / 2, canvas.height / 2 + 6, canvas.width - 40);
+  }
+  return texture;
+}
+
+/** The school gate, standing open across the path. */
+function buildGate() {
+  const { group, add } = model();
+  for (const side of [-1, 1]) {
+    add(block(0.42, 0.16, 0.42), SKY, side * 1.55, 0.08, 0);
+    add(block(0.32, 1.5, 0.32), WHITE, side * 1.55, 0.8, 0);
+    add(new SphereGeometry(0.15, 24, 18), GOLD, side * 1.55, 2.3, 0);
+
+    // One half of the gate, swung in towards the temple.
+    const { group: leaf, add: addBar } = model();
+    for (const y of [0.22, 0.85]) addBar(new BoxGeometry(0.85, 0.06, 0.05), NAVY, 0.42, y, 0);
+    for (let i = 0; i < 5; i++) {
+      addBar(new CylinderGeometry(0.025, 0.025, 0.95, 10), NAVY, 0.05 + i * 0.19, 0.55, 0);
+    }
+    leaf.position.set(side * 1.38, 0, 0);
+    leaf.rotation.y = side > 0 ? Math.PI * 0.6 : Math.PI * 0.4;
+    group.add(leaf);
+  }
+  add(block(3.6, 0.72, 0.26), GOLD, 0, 1.8, 0);
+  const face = new MeshStandardMaterial({ map: drawSign("Athenaeum School"), roughness: 0.6 });
+  for (const back of [false, true]) {
+    const sign = new Mesh(new PlaneGeometry(3.45, 0.62), face);
+    sign.position.set(0, 1.8, back ? -0.135 : 0.135);
+    if (back) sign.rotation.y = Math.PI;
+    group.add(sign);
+  }
+  return group;
+}
+
 /** The temple in the middle of the lawn, with a building for each class around it. */
 function buildCampus() {
   const { group: campus, add } = model();
@@ -195,7 +248,7 @@ function buildCampus() {
   for (let x = -4.7; x <= 4.8; x += 1.05) add(new BoxGeometry(0.5, 0.02, 0.08), WHITE, x, 0.045, 6);
 
   add(block(4.9, 0.06, 4.9), PATH, 0, 0.03, 0);
-  const walk = add(new BoxGeometry(1.1, 0.04, 3.6), PATH, 3.35, 0.03, 3.35);
+  const walk = add(new BoxGeometry(2.1, 0.04, 3.4), PATH, 3.3, 0.03, 3.3);
   walk.rotation.y = Math.PI / 4;
 
   const temple = buildTemple();
@@ -219,7 +272,7 @@ function buildCampus() {
   });
 
   const trees = [
-    [4.6, 2.1], [2.1, 4.6], [4.75, 3.7], [3.7, 4.75], [-2, 4.7], [4.7, -2],
+    [4.75, 1.65], [1.65, 4.75], [-2, 4.7], [4.7, -2],
     [-4.6, -2], [-2, -4.6], [-4.3, -4.3], [-3.2, -4.5], [-4.6, -3.1], [2, -4.7], [-4.7, 2],
   ];
   trees.forEach(([x, z], i) => {
@@ -228,6 +281,11 @@ function buildCampus() {
     add(new SphereGeometry(size, 24, 18), "#2fae6b", x, 0.4 + size, z);
     add(new SphereGeometry(size * 0.6, 20, 14), "#5fcf8f", x - size * 0.35, 0.62 + size, z + size * 0.35);
   });
+
+  const gate = buildGate();
+  gate.position.set(3.8, 0.03, 3.8);
+  gate.rotation.y = Math.PI / 4;
+  campus.add(gate);
 
   const bus = buildBus();
   bus.position.set(-1.6, 0.04, 6);
@@ -321,6 +379,7 @@ export function showCampus(holder: HTMLElement, { still }: { still: boolean }) {
       if (object instanceof InstancedMesh) object.dispose();
       if (object instanceof Mesh) {
         object.geometry.dispose();
+        object.material.map?.dispose();
         object.material.dispose();
       }
     });

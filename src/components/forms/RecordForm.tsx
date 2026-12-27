@@ -1,8 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { useFormState } from "react-dom";
+import { startTransition, useActionState, useEffect } from "react";
 import { toast } from "react-toastify";
 
 type Option = { value: string | number; label: string };
@@ -41,7 +40,7 @@ function RecordForm({
   data?: any;
   onDone: () => void;
 }) {
-  const [state, formAction] = useFormState(action, { success: false, error: false });
+  const [state, formAction] = useActionState(action, { success: false, error: false });
   const router = useRouter();
 
   useEffect(() => {
@@ -65,7 +64,7 @@ function RecordForm({
       else if (field.type === "time") input[field.name] = new Date(`2024-01-01T${value}`);
       else input[field.name] = value;
     }
-    formAction(input);
+    startTransition(() => formAction(input));
   }
 
   return (

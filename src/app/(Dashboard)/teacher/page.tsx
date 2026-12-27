@@ -1,11 +1,11 @@
 import Home from "@/components/Home";
 
-function TeacherPage({
+async function TeacherPage({
   searchParams,
 }: {
-  searchParams: { [key: string]: string | undefined };
+  searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
-  return <Home role="teacher" date={searchParams.date} />;
+  return <Home role="teacher" date={(await searchParams).date} />;
 }
 
 export default TeacherPage;

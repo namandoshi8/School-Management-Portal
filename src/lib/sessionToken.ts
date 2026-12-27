@@ -3,7 +3,7 @@ import { SignJWT } from "jose/jwt/sign";
 import { jwtVerify } from "jose/jwt/verify";
 import { ROLES, type Role } from "./db/types";
 
-// Edge-safe: imported by middleware, so no database access here.
+// Imported by the proxy, which runs on every request, so no database access here.
 
 export const SESSION_COOKIE = "session";
 export const SESSION_SECONDS = 60 * 60 * 24 * 7;

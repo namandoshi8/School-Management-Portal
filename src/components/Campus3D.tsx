@@ -15,8 +15,9 @@ function Campus3D() {
   useEffect(() => {
     let remove: (() => void) | undefined;
     let gone = false;
-    import("@/lib/campusScene")
-      .then(({ showCampus }) => {
+    // The font is for the sign over the gate.
+    Promise.all([import("@/lib/campusScene"), document.fonts.ready])
+      .then(([{ showCampus }]) => {
         if (gone || !holder.current) return;
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         remove = showCampus(holder.current, { still });

@@ -15,7 +15,8 @@ import Link from "next/link";
 type SearchParams = { [key: string]: string | undefined };
 type FullLesson = Lesson & { subject: Subject | null; class: Class | null };
 
-async function AttendancePage({ searchParams }: { searchParams: SearchParams }) {
+async function AttendancePage(props: { searchParams: Promise<SearchParams> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   await connectDB();
   return user.role === "admin" || user.role === "teacher" ? (

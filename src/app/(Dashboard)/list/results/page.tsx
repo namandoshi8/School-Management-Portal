@@ -56,7 +56,7 @@ const columns = [
 async function ResultListPage({
   searchParams,
 }: {
-  searchParams: { [key: string]: string | undefined };
+  searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
   const user = await requireUser();
   const { role } = user;
@@ -105,7 +105,7 @@ async function ResultListPage({
   };
 
   await connectDB();
-  const { page, ...queryParams } = searchParams;
+  const { page, ...queryParams } = await searchParams;
 
   const { p, skip } = parsePage(page);
 

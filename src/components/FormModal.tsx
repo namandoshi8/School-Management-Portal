@@ -24,8 +24,7 @@ import {
 } from "@/lib/actions";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { useFormState } from "react-dom";
+import { useActionState, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import type { FormContainerProps } from "./FormContainer";
 import type { Field } from "./forms/RecordForm";
@@ -133,7 +132,7 @@ const recordForms: {
 };
 
 function DeleteForm({ table, id, onDone }: { table: Table; id: number | string; onDone: () => void }) {
-  const [state, formAction] = useFormState(deleteActions[table], {
+  const [state, formAction] = useActionState(deleteActions[table], {
     success: false,
     error: false,
   });

@@ -53,7 +53,7 @@ const columns = [
 async function TeacherListPage({
   searchParams,
 }: {
-  searchParams: { [key: string]: string | undefined };
+  searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
   const role = await fetchUserRole();
 
@@ -97,7 +97,7 @@ async function TeacherListPage({
     </tr>
   );
   await connectDB();
-  const { page, ...queryParams } = searchParams;
+  const { page, ...queryParams } = await searchParams;
 
   const { p, skip } = parsePage(page);
 

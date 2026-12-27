@@ -17,7 +17,7 @@ export type CurrentUser = { id: string; username: string; role: Role };
 
 /** The signed-in user, checked against the database once per request. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  const token = await verifySessionToken(cookies().get(SESSION_COOKIE)?.value);
+  const token = await verifySessionToken((await cookies()).get(SESSION_COOKIE)?.value);
   if (!token) return null;
 
   await connectDB();
@@ -29,7 +29,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!session) return null;
 
   const user = await UserModel.findById(session.userId).lean();
-  // The middleware trusts the token's role, so a role change ends the session.
+  // The proxy trusts the token's role, so a role change ends the session.
   if (!user || user.role !== token.role) return null;
   return { id: user._id, username: user.username, role: user.role };
 });
@@ -47,7 +47,7 @@ export async function createSession(userId: string, role: Role) {
     userId,
     expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
   });
-  cookies().set(
+  (await cookies()).set(
     SESSION_COOKIE,
     await signSessionToken({ sessionId, userId, role }),
     {
@@ -61,10 +61,10 @@ export async function createSession(userId: string, role: Role) {
 }
 
 export async function destroySession() {
-  const token = await verifySessionToken(cookies().get(SESSION_COOKIE)?.value);
+  const token = await verifySessionToken((await cookies()).get(SESSION_COOKIE)?.value);
   if (token) {
     await connectDB();
     await SessionModel.deleteOne({ _id: token.sessionId });
   }
-  cookies().delete(SESSION_COOKIE);
+  (await cookies()).delete(SESSION_COOKIE);
 }

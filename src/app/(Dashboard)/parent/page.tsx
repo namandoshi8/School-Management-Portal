@@ -1,11 +1,11 @@
 import Home from "@/components/Home";
 
-function ParentPage({
+async function ParentPage({
   searchParams,
 }: {
-  searchParams: { [key: string]: string | undefined };
+  searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
-  return <Home role="parent" date={searchParams.date} />;
+  return <Home role="parent" date={(await searchParams).date} />;
 }
 
 export default ParentPage;

@@ -13,7 +13,7 @@ type ClassList = Class & { supervisor: Teacher | null } & { grade: Grade };
 async function ClassListPage({
   searchParams,
 }: {
-  searchParams: { [key: string]: string | undefined };
+  searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
   const role = await fetchUserRole();
 
@@ -65,7 +65,7 @@ async function ClassListPage({
     </tr>
   );
   await connectDB();
-  const { page, ...queryParams } = searchParams;
+  const { page, ...queryParams } = await searchParams;
 
   const { p, skip } = parsePage(page);
 

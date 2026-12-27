@@ -8,22 +8,23 @@ import OrbitDial from "./OrbitDial";
 
 /** The live picture of the school day, with a slider to look ahead or back. */
 function DayView({ day, look }: { day: DayData; look: Look }) {
-  const [live, setLive] = useState(day.now);
+  const [passed, setPassed] = useState({ since: day.now, minutes: 0 });
   const [picked, setPicked] = useState<number | null>(null);
   const [selected, setSelected] = useState(day.classes.find((c) => c.mine)?.id);
 
   // Advance from the server's clock, so the viewer's time zone doesn't matter.
   useEffect(() => {
-    setLive(day.now);
     if (!day.isToday) return;
     const startedAt = Date.now();
     const timer = setInterval(
-      () => setLive(day.now + (Date.now() - startedAt) / 60000),
+      () => setPassed({ since: day.now, minutes: (Date.now() - startedAt) / 60000 }),
       20000
     );
     return () => clearInterval(timer);
   }, [day.now, day.isToday]);
 
+  // Minutes counted from an earlier page load don't apply to a newer one.
+  const live = day.now + (passed.since === day.now ? passed.minutes : 0);
   const now = Math.floor(picked ?? live);
   const [title, detail] = headline(day, now);
   const caption = day.isToday ? "Today" : day.dayName;

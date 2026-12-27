@@ -2,8 +2,7 @@
 
 import { saveAttendance } from "@/lib/actions";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { useFormState } from "react-dom";
+import { startTransition, useActionState, useEffect } from "react";
 import { toast } from "react-toastify";
 
 /** Everyone starts as present, so only absences need a tap. */
@@ -16,7 +15,7 @@ function AttendanceForm({
   date: string;
   students: { id: string; name: string; present: boolean }[];
 }) {
-  const [state, formAction] = useFormState(saveAttendance, {
+  const [state, formAction] = useActionState(saveAttendance, {
     success: false,
     error: false,
   });
@@ -29,8 +28,15 @@ function AttendanceForm({
     }
   }, [state, router]);
 
+  // Not `action={formAction}`: React would then undo every tap if saving fails.
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const values = new FormData(e.currentTarget);
+    startTransition(() => formAction(values));
+  }
+
   return (
-    <form action={formAction}>
+    <form onSubmit={handleSubmit}>
       <input type="hidden" name="lessonId" value={lessonId} />
       <input type="hidden" name="date" value={date} />
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

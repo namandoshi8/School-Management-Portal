@@ -4,7 +4,7 @@ import { routeAccessMap } from "./lib/settings";
 
 const routes = Object.entries(routeAccessMap);
 
-export default async function middleware(req: NextRequest) {
+export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   // The sign-in page.
   if (pathname === "/") return NextResponse.next();

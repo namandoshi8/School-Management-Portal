@@ -24,7 +24,7 @@ async function Home({ role, date }: { role: Role; date?: string }) {
   const user = await requireUser();
   if (user.role !== role) redirect(`/${user.role}`);
 
-  const look = parseLook(cookies().get(LOOK_COOKIE)?.value);
+  const look = parseLook((await cookies()).get(LOOK_COOKIE)?.value);
   const [day, home] = await Promise.all([getDayData(user), getHomeData(user)]);
 
   return (

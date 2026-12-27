@@ -40,7 +40,7 @@ type LessonList = Lesson & { teacher: Teacher } & { class: Class } & {
 async function LessonListPage({
   searchParams,
 }: {
-  searchParams: { [key: string]: string | undefined };
+  searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
   const role = await fetchUserRole();
   const renderRow = (item: LessonList) => (
@@ -80,7 +80,7 @@ async function LessonListPage({
   );
 
   await connectDB();
-  const { page, ...queryParams } = searchParams;
+  const { page, ...queryParams } = await searchParams;
 
   const { p, skip } = parsePage(page);
 

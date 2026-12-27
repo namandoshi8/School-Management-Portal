@@ -21,7 +21,7 @@ async function LoginPage() {
   const user = await getCurrentUser();
   if (user) redirect(`/${user.role}`);
 
-  const look = parseLook(cookies().get(LOOK_COOKIE)?.value);
+  const look = parseLook((await cookies()).get(LOOK_COOKIE)?.value);
 
   return (
     <main className="grid min-h-screen grid-rows-[auto_1fr] md:grid-rows-1 md:grid-cols-[1.2fr_1fr]">

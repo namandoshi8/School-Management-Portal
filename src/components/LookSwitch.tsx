@@ -2,9 +2,9 @@ import { cookies } from "next/headers";
 import { LOOK_COOKIE, LOOKS, parseLook } from "@/lib/look";
 import { setLook } from "@/lib/lookActions";
 
-function LookSwitch() {
+async function LookSwitch() {
   if (LOOKS.length < 2) return null;
-  const current = parseLook(cookies().get(LOOK_COOKIE)?.value);
+  const current = parseLook((await cookies()).get(LOOK_COOKIE)?.value);
   return (
     <form action={setLook} className="flex gap-1 rounded-full bg-panel p-1" aria-label="Look">
       {LOOKS.map((look) => (

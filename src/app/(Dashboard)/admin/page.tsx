@@ -1,11 +1,11 @@
 import Home from "@/components/Home";
 
-function AdminPage({
+async function AdminPage({
   searchParams,
 }: {
-  searchParams: { [key: string]: string | undefined };
+  searchParams: Promise<{ [key: string]: string | undefined }>;
 }) {
-  return <Home role="admin" date={searchParams.date} />;
+  return <Home role="admin" date={(await searchParams).date} />;
 }
 
 export default AdminPage;

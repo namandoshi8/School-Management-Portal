@@ -8,7 +8,8 @@ import { toPlain } from "@/lib/db/utils";
 import fetchUserRole from "@/lib/fetchUserRole";
 import { notFound } from "next/navigation";
 
-async function SingleTeacherPage({ params: { id } }: { params: { id: string } }) {
+async function SingleTeacherPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const role = await fetchUserRole();
 
   await connectDB();

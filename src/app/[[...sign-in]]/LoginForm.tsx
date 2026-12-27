@@ -4,8 +4,8 @@ import Logo from "@/components/Logo";
 import RoleArt, { ROLE_HUE } from "@/components/RoleArt";
 import { signInAs } from "@/lib/authActions";
 import type { Role } from "@/lib/db/types";
-import { useState } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState, useState } from "react";
+import { useFormStatus } from "react-dom";
 
 const roles: { role: Role; label: string; detail: string }[] = [
   { role: "student", label: "Student", detail: "Lessons, exams and results" },
@@ -73,7 +73,7 @@ function AdminPassword({ onBack }: { onBack: () => void }) {
 }
 
 function LoginForm() {
-  const [state, formAction] = useFormState(signInAs, { error: null });
+  const [state, formAction] = useActionState(signInAs, { error: null });
   const [asAdmin, setAsAdmin] = useState(false);
 
   return (
@@ -81,7 +81,7 @@ function LoginForm() {
       <div className="mb-6 flex items-center gap-4">
         <Logo className="h-16 w-16" />
         <div>
-          <h1 className="text-3xl leading-tight">Athenaeum</h1>
+          <h1 className="text-3xl leading-tight">Athenaeum School Portal</h1>
           <p className="text-muted">{asAdmin ? "Sign in as admin" : "Choose who you are to sign in"}</p>
         </div>
       </div>

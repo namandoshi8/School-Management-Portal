@@ -16,7 +16,7 @@ async function Navbar() {
         className="flex min-h-11 items-center gap-2.5 whitespace-nowrap font-display text-base font-semibold lg:px-2 lg:text-lg"
       >
         <Logo />
-        Athenaeum
+        Athenaeum School
       </Link>
       <div className="col-span-2 row-start-2 min-w-0 lg:grow">
         <Menu />

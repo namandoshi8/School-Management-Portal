@@ -11,18 +11,18 @@ const sora = Sora({ subsets: ["latin"], variable: "--font-sora" });
 const publicSans = Public_Sans({ subsets: ["latin"], variable: "--font-public" });
 
 export const metadata: Metadata = {
-  title: "Athenaeum",
-  description: "The school portal for students, teachers, parents and admins",
+  title: "Athenaeum School Portal",
+  description: "The Athenaeum School portal for students, teachers, parents and admins",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const look = parseLook(cookies().get(LOOK_COOKIE)?.value);
+  const look = parseLook((await cookies()).get(LOOK_COOKIE)?.value);
 
   return (
     <html

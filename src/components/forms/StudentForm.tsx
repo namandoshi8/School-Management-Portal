@@ -3,14 +3,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import InputField from "../InputField";
-import { Dispatch, SetStateAction, useEffect, useState } from "react";
+import { Dispatch, SetStateAction, startTransition, useActionState, useEffect, useState } from "react";
 import {
   studentSchema,
   StudentSchema,
   teacherSchema,
   TeacherSchema,
 } from "@/lib/formValidationSchemas";
-import { useFormState } from "react-dom";
 import {
   createStudent,
   createTeacher,
@@ -44,7 +43,7 @@ function StudentForm({
 
   const [img, setImg] = useState<any>();
 
-  const [state, formAction] = useFormState(
+  const [state, formAction] = useActionState(
     type === "create" ? createStudent : updateStudent,
     {
       success: false,
@@ -53,7 +52,7 @@ function StudentForm({
   );
 
   const onSubmit = handleSubmit((data) => {
-    formAction({ ...data, img: img?.secure_url });
+    startTransition(() => formAction({ ...data, img: img?.secure_url }));
   });
 
   const router = useRouter();
