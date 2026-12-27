@@ -1,22 +1,14 @@
 import FormContainer from "@/components/FormContainer";
-import Pagination from "@/components/Pagination";
+import ListPage from "@/components/ListPage";
 import Table from "@/components/Table";
-import TableSearch from "@/components/TableSearch";
-import fetchUserRole, { fetchUserId } from "@/lib/fetchUserRole";
-// import { announcementsData, role } from "@/lib/data";
 import connectDB from "@/lib/db/connect";
 import { AnnouncementModel } from "@/lib/db/models";
 import type { Announcement, Class } from "@/lib/db/types";
 import { contains, parsePage, toPlain } from "@/lib/db/utils";
+import { formatDate } from "@/lib/format";
+import { noticeFilter } from "@/lib/scope";
+import { requireUser } from "@/lib/session";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import Image from "next/image";
-
-// type Announcement = {
-//   id: number;
-//   title: string;
-//   class: string;
-//   date: string;
-// };
 
 type AnnouncementList = Announcement & { class: Class };
 
@@ -25,9 +17,8 @@ async function AnnouncementListPage({
 }: {
   searchParams: { [key: string]: string | undefined };
 }) {
-  const role = await fetchUserRole();
-  const userId = await fetchUserId();
-  // console.log(role, userId);
+  const user = await requireUser();
+  const { role } = user;
   const columns = [
     {
       header: "Title",
@@ -40,7 +31,6 @@ async function AnnouncementListPage({
     {
       header: "Date",
       accessor: "date",
-      className: "hidden md:table-cell",
     },
     {
       header: "Actions",
@@ -51,18 +41,27 @@ async function AnnouncementListPage({
   const renderRow = (item: AnnouncementList) => (
     <tr
       key={item.id}
-      className="border-b border-gray-200 even:bg-slate-50 text-sm hover:bg-PurpleLight"
+      className="border-b border-line last:border-0 hover:bg-raised"
     >
-      <td className="flex items-center gap-4 p-4">{item.title}</td>
-      <td>{item.class?.name || "General Notice"}</td>
-      <td className="hidden md:table-cell">
-        {new Intl.DateTimeFormat("en-US").format(item.date)}
+      <td className="py-3 pr-4">
+        <span className="font-medium">{item.title}</span>
+        <span className="block max-w-prose text-sm text-muted">{item.description}</span>
       </td>
-      <td>
+      <td className="py-3 pr-4">{item.class?.name ?? "Whole school"}</td>
+      <td className="whitespace-nowrap py-3 pr-4">
+        {formatDate(item.date)}
+      </td>
+      <td className="py-3 pr-4">
         <div className="flex items-center gap-2">
           {role === "admin" && (
             <>
-              <FormContainer table="announcement" type="update" data={item} />
+              <FormContainer table="announcement" type="update" data={{
+                  id: item.id,
+                  title: item.title,
+                  description: item.description,
+                  classId: item.classId,
+                  date: item.date,
+                }} />
               <FormContainer table="announcement" type="delete" id={item.id} />
             </>
           )}
@@ -75,7 +74,7 @@ async function AnnouncementListPage({
 
   const { p, skip } = parsePage(page);
 
-  const query: Record<string, any> = {};
+  const query: Record<string, any> = await noticeFilter(user);
 
   if (queryParams) {
     for (const [key, value] of Object.entries(queryParams)) {
@@ -94,7 +93,7 @@ async function AnnouncementListPage({
   const [announcementData, count] = await Promise.all([
     AnnouncementModel.find(query)
       .populate("class")
-      .sort({ _id: 1 })
+      .sort({ date: -1, _id: -1 })
       .skip(skip)
       .limit(ITEM_PER_PAGE)
       .lean(),
@@ -102,32 +101,18 @@ async function AnnouncementListPage({
   ]);
 
   return (
-    <div className="bg-white p-4 rounded-md flex-1 m-4 mt-0">
-      {/* TOP */}
-      <div className="flex items-center justify-between">
-        <h1 className="hidden md:block text-lg font-semibold">
-          All Announcements
-        </h1>
-        <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
-          <TableSearch />
-          <div className="flex items-center gap-4 self-end">
-            <button className="w-8 h-8 flex items-center justify-center rounded-full bg-Yellow">
-              <Image src="/filter.png" alt="" width={14} height={14} />
-            </button>
-            <button className="w-8 h-8 flex items-center justify-center rounded-full bg-Yellow">
-              <Image src="/sort.png" alt="" width={14} height={14} />
-            </button>
-            {role === "admin" && (
-              <FormContainer table="announcement" type="create" />
-            )}
-          </div>
-        </div>
-      </div>
-      {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={toPlain<AnnouncementList[]>(announcementData)} />
-      {/* PAGINATION */}
-      <Pagination page={p} count={count} />
-    </div>
+    <ListPage
+      title="Announcements"
+      page={p}
+      count={count}
+      action={role === "admin" && <FormContainer table="announcement" type="create" />}
+    >
+      <Table
+        columns={role === "admin" ? columns : columns.slice(0, -1)}
+        renderRow={renderRow}
+        data={toPlain<AnnouncementList[]>(announcementData)}
+      />
+    </ListPage>
   );
 }
 

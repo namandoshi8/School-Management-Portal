@@ -1,74 +1,41 @@
-import fetchUserRole, { fetchUserId } from "@/lib/fetchUserRole";
 import connectDB from "@/lib/db/connect";
-import { AnnouncementModel, LessonModel, StudentModel } from "@/lib/db/models";
+import { AnnouncementModel } from "@/lib/db/models";
 import type { Announcement } from "@/lib/db/types";
 import { toPlain } from "@/lib/db/utils";
+import { noticeFilter } from "@/lib/scope";
+import { requireUser } from "@/lib/session";
+import Link from "next/link";
 
 async function Announcements() {
-  const userId = await fetchUserId();
-  const role = await fetchUserRole();
-
+  const user = await requireUser();
   await connectDB();
-
-  let query = {};
-  if (role !== "admin") {
-    const classIds =
-      role === "teacher"
-        ? await LessonModel.distinct("classId", { teacherId: userId })
-        : await StudentModel.distinct(
-            "classId",
-            role === "parent" ? { parentId: userId } : { _id: userId }
-          );
-    // A null class means the announcement is for the whole school.
-    query = { classId: { $in: [null, ...classIds] } };
-  }
-
   const data = toPlain<Announcement[]>(
-    await AnnouncementModel.find(query).sort({ date: -1 }).limit(3).lean()
+    await AnnouncementModel.find(await noticeFilter(user)).sort({ date: -1 }).limit(3).lean()
   );
 
   return (
-    <div className="bg-white p-4 rounded-md">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Announcements</h1>
-        <span className="text-xs text-gray-400">View All</span>
+    <section className="panel">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg">Announcements</h2>
+        <Link href="/list/announcements" className="text-sm underline">
+          View all
+        </Link>
       </div>
-      <div className="flex flex-col gap-4 mt-4">
-        {data[0] && (
-          <div className="bg-SkyLight rounded-md p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-medium">{data[0].title}</h2>
-              <span className="text-xs text-gray-400 bg-white rounded-md px-1 py-1">
-                {new Intl.DateTimeFormat("en-GB").format(data[0].date)}
+      {data.length === 0 && <p className="mt-3 text-muted">No announcements.</p>}
+      <ul className="mt-2 divide-y divide-line">
+        {data.map((item) => (
+          <li key={item.id} className="py-3">
+            <div className="flex justify-between gap-3">
+              <h3 className="text-base">{item.title}</h3>
+              <span className="whitespace-nowrap text-sm text-muted">
+                {new Intl.DateTimeFormat("en-GB").format(item.date)}
               </span>
             </div>
-            <p className="text-sm text-gray-400 mt-1">{data[0].description}</p>
-          </div>
-        )}
-        {data[1] && (
-          <div className="bg-PurpleLight rounded-md p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-medium">{data[1].title}</h2>
-              <span className="text-xs text-gray-400 bg-white rounded-md px-1 py-1">
-                {new Intl.DateTimeFormat("en-GB").format(data[1].date)}
-              </span>
-            </div>
-            <p className="text-sm text-gray-400 mt-1">{data[1].description}</p>
-          </div>
-        )}
-        {data[2] && (
-          <div className="bg-YellowLight rounded-md p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-medium">{data[2].title}</h2>
-              <span className="text-xs text-gray-400 bg-white rounded-md px-1 py-1">
-                {new Intl.DateTimeFormat("en-GB").format(data[2].date)}
-              </span>
-            </div>
-            <p className="text-sm text-gray-400 mt-1">{data[2].description}</p>
-          </div>
-        )}
-      </div>
-    </div>
+            <p className="mt-1 text-muted">{item.description}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

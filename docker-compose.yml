@@ -26,7 +26,7 @@ services:
     container_name: postgres_db
     profiles: ["legacy"]
     environment:
-      POSTGRES_USER: naman
+      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: nannu123
       POSTGRES_DB: school
     ports:

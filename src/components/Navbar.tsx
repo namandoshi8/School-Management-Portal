@@ -1,46 +1,43 @@
+import Link from "next/link";
+import { logout } from "@/lib/authActions";
 import { requireUser } from "@/lib/session";
-import Image from "next/image";
+import Logo from "./Logo";
+import LookSwitch from "./LookSwitch";
+import Menu from "./Menu";
 
+/** Brand, menu and account: a sidebar on large screens, a header on small ones. */
 async function Navbar() {
   const user = await requireUser();
 
   return (
-    <div className="flex items-center justify-between p-4">
-      {/* SEARCH BAR */}
-      <div className="hidden md:flex items-center gap-2 text-xs rounded-full ring-[1.5px] ring-gray-300 px-2">
-        <Image src="/search.png" alt="" width={14} height={14} />
-        <input
-          type="text"
-          placeholder="Search..."
-          className="w-[200px] p-2 bg-transparent outline-none"
-        />
+    <header className="side text-ink grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 border-b border-line bg-panel px-4 pt-2 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:items-stretch lg:gap-6 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-4">
+      <Link
+        href={`/${user.role}`}
+        className="flex min-h-11 items-center gap-2.5 whitespace-nowrap font-display text-base font-semibold lg:px-2 lg:text-lg"
+      >
+        <Logo />
+        Athenaeum
+      </Link>
+      <div className="col-span-2 row-start-2 min-w-0 lg:grow">
+        <Menu />
       </div>
-      {/* ICONS AND USER */}
-      <div className="flex items-center gap-6 justify-end w-full">
-        <div className="bg-white rounded-full w-7 h-7 flex items-center justify-center cursor-pointer">
-          <Image src="/message.png" alt="" width={20} height={20} />
-        </div>
-        <div className="bg-white rounded-full w-7 h-7 flex items-center justify-center cursor-pointer relative">
-          <Image src="/announcement.png" alt="" width={20} height={20} />
-          <div className="absolute -top-3 -right-3 w-5 h-5 flex items-center justify-center bg-purple-500 text-white rounded-full text-xs">
-            1
-          </div>
-        </div>
-        <div className="flex flex-col">
-          <span className="text-xs leading-3 font-medium">{user.username}</span>
-          <span className="text-[10px] text-gray-500 text-right">
-            {user.role}
-          </span>
-        </div>
-        <Image
-          src="/avatar.png"
-          alt=""
-          width={36}
-          height={36}
-          className="rounded-full"
-        />
+      <div className="flex items-center gap-2 lg:flex-col lg:items-stretch lg:border-t lg:border-line lg:pt-4">
+        <LookSwitch />
+        <Link
+          href="/profile"
+          className="flex min-h-11 min-w-0 flex-col justify-center rounded-control px-3 leading-tight hover:bg-raised max-sm:hidden"
+        >
+          <span className="truncate font-medium">{user.username}</span>
+          <span className="text-sm capitalize text-muted">{user.role}</span>
+        </Link>
+        <Link href="/profile" className="btn-quiet max-sm:px-3 max-sm:text-sm sm:hidden">
+          Profile
+        </Link>
+        <form action={logout}>
+          <button className="btn-quiet max-sm:px-3 max-sm:text-sm lg:w-full">Log out</button>
+        </form>
       </div>
-    </div>
+    </header>
   );
 }
 

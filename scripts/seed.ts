@@ -3,31 +3,25 @@
  *
  *   SEED_PASSWORD=... npm run db:seed
  *
- * Every demo user (admin1, teacher1, student1, parentId1, ...) gets
- * SEED_PASSWORD as their password.
+ * Every demo user gets SEED_PASSWORD as their password. Only the admin
+ * (admin1) needs it to sign in.
  */
 import mongoose from "mongoose";
 import connectDB from "../src/lib/db/connect";
 import {
   AdminModel,
-  AnnouncementModel,
-  AssignmentModel,
-  AttendanceModel,
   ClassModel,
-  EventModel,
-  ExamModel,
   GradeModel,
-  LessonModel,
   nextId,
   ParentModel,
-  ResultModel,
   StudentModel,
   SubjectModel,
   TeacherModel,
   UserModel,
 } from "../src/lib/db/models";
-import { DAYS, type Role } from "../src/lib/db/types";
+import type { Role } from "../src/lib/db/types";
 import { hashPassword } from "../src/lib/password";
+import { fillAnnouncements, fillSchedule, refreshPeople } from "./demo-data";
 
 async function main() {
   const password = process.env.SEED_PASSWORD;
@@ -117,20 +111,6 @@ async function main() {
     );
   }
 
-  // LESSON
-  for (let i = 1; i <= 30; i++) {
-    await LessonModel.create({
-      _id: await nextId("Lesson"),
-      name: `Lesson${i}`,
-      day: DAYS[Math.floor(Math.random() * DAYS.length)],
-      startTime: new Date(new Date().setHours(new Date().getHours() + 1)),
-      endTime: new Date(new Date().setHours(new Date().getHours() + 3)),
-      subjectId: (i % 10) + 1,
-      classId: (i % 6) + 1,
-      teacherId: `teacher${(i % 15) + 1}`,
-    });
-  }
-
   // PARENT
   for (let i = 1; i <= 25; i++) {
     await ParentModel.create({
@@ -165,71 +145,10 @@ async function main() {
     await createUser(`student${i}`, "student");
   }
 
-  // EXAM
-  for (let i = 1; i <= 10; i++) {
-    await ExamModel.create({
-      _id: await nextId("Exam"),
-      title: `Exam ${i}`,
-      startTime: new Date(new Date().setHours(new Date().getHours() + 1)),
-      endTime: new Date(new Date().setHours(new Date().getHours() + 2)),
-      lessonId: (i % 30) + 1,
-    });
-  }
-
-  // ASSIGNMENT
-  for (let i = 1; i <= 10; i++) {
-    await AssignmentModel.create({
-      _id: await nextId("Assignment"),
-      title: `Assignment ${i}`,
-      startDate: new Date(new Date().setHours(new Date().getHours() + 1)),
-      dueDate: new Date(new Date().setDate(new Date().getDate() + 1)),
-      lessonId: (i % 30) + 1,
-    });
-  }
-
-  // RESULT
-  for (let i = 1; i <= 10; i++) {
-    await ResultModel.create({
-      _id: await nextId("Result"),
-      score: 90,
-      studentId: `student${i}`,
-      ...(i <= 5 ? { examId: i } : { assignmentId: i - 5 }),
-    });
-  }
-
-  // ATTENDANCE
-  for (let i = 1; i <= 10; i++) {
-    await AttendanceModel.create({
-      _id: await nextId("Attendance"),
-      date: new Date(),
-      present: true,
-      studentId: `student${i}`,
-      lessonId: (i % 30) + 1,
-    });
-  }
-
-  // EVENT
-  for (let i = 1; i <= 5; i++) {
-    await EventModel.create({
-      _id: await nextId("Event"),
-      title: `Event ${i}`,
-      description: `Description for Event ${i}`,
-      startTime: new Date(new Date().setHours(new Date().getHours() + 1)),
-      endTime: new Date(new Date().setHours(new Date().getHours() + 2)),
-      classId: (i % 5) + 1,
-    });
-  }
-
-  // ANNOUNCEMENT
-  for (let i = 1; i <= 5; i++) {
-    await AnnouncementModel.create({
-      _id: await nextId("Announcement"),
-      title: `Announcement ${i}`,
-      description: `Description for Announcement ${i}`,
-      date: new Date(),
-      classId: (i % 5) + 1,
-    });
-  }
+  // Realistic names, a timetable, records and announcements
+  await refreshPeople();
+  await fillSchedule();
+  await fillAnnouncements();
 
   console.log("Seeding completed successfully.");
 }

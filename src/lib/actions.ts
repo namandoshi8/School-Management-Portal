@@ -1,10 +1,19 @@
 "use server";
 
 import type { Model } from "mongoose";
+import { ZodError } from "zod";
 import {
+  announcementSchema,
+  assignmentSchema,
+  attendanceSchema,
   classSchema,
   ClassSchema,
+  eventSchema,
   examSchema,
+  lessonSchema,
+  parentSchema,
+  ParentSchema,
+  resultSchema,
   ExamSchema,
   studentSchema,
   StudentSchema,
@@ -17,6 +26,7 @@ import { randomUUID } from "crypto";
 import connectDB from "./db/connect";
 import {
   AnnouncementModel,
+  AssignmentModel,
   AttendanceModel,
   ClassModel,
   EventModel,
@@ -32,11 +42,25 @@ import {
   TeacherModel,
   UserModel,
 } from "./db/models";
-import type { Role } from "./db/types";
+import { DAYS, type Role } from "./db/types";
 import { hashPassword } from "./password";
+import { isQuickAccount } from "./quickAccounts";
 import { getCurrentUser, type CurrentUser } from "./session";
 
-type CurrentState = { success: boolean; error: boolean };
+type CurrentState = { success: boolean; error: boolean; message?: string };
+
+/** An error whose message is safe and useful to show to the user. */
+class UserError extends Error {}
+
+function explain(err: unknown) {
+  if (err instanceof UserError) return err.message;
+  if (err instanceof ZodError) return err.issues[0]?.message;
+  if (err && typeof err === "object" && "code" in err && err.code === 11000) {
+    const field = Object.keys((err as any).keyPattern ?? {})[0];
+    return `That ${field && field !== "_id" ? field : "record"} is already in use.`;
+  }
+  return "Something went wrong!";
+}
 
 /**
  * Runs a mutation for users with one of the given roles. Server actions are
@@ -48,20 +72,20 @@ async function mutate(
 ): Promise<CurrentState> {
   try {
     const user = await getCurrentUser();
-    if (!user || !roles.includes(user.role)) throw new Error("Not allowed");
+    if (!user || !roles.includes(user.role)) throw new UserError("You are not allowed to do that.");
     await connectDB();
     await fn(user);
     return { success: true, error: false };
   } catch (err) {
-    console.error(err);
-    return { success: false, error: true };
+    if (!(err instanceof UserError || err instanceof ZodError)) console.error(err);
+    return { success: false, error: true, message: explain(err) };
   }
 }
 
 // MongoDB has no foreign keys, so references are checked here.
 async function assertExists(model: Model<any>, id: string | number) {
   if (!(await model.exists({ _id: id }))) {
-    throw new Error(`${model.modelName} ${id} does not exist`);
+    throw new UserError(`${model.modelName} "${id}" does not exist.`);
   }
 }
 
@@ -70,17 +94,19 @@ async function assertUnused(
   filter: Record<string, unknown>,
 ) {
   if (await model.exists(filter)) {
-    throw new Error(`Still referenced by ${model.modelName}`);
+    throw new UserError(
+      `This can't be deleted while it still has ${model.modelName.toLowerCase()} records.`
+    );
   }
 }
 
 function assertMatched({ matchedCount }: { matchedCount: number }) {
-  if (matchedCount === 0) throw new Error("Record not found");
+  if (matchedCount === 0) throw new UserError("Record not found.");
 }
 
 function numericId(data: FormData) {
   const id = Number(data.get("id") || NaN);
-  if (!Number.isInteger(id)) throw new Error("Invalid id");
+  if (!Number.isInteger(id)) throw new UserError("Invalid id.");
   return id;
 }
 
@@ -93,7 +119,7 @@ async function createWithLogin(
   password: string | undefined,
   createProfile: (id: string) => Promise<unknown>,
 ) {
-  if (!password) throw new Error("A password is required");
+  if (!password) throw new UserError("A password is required.");
   const id = randomUUID();
   await UserModel.create({
     _id: id,
@@ -117,6 +143,17 @@ async function updateWithLogin(
   password: string | undefined,
   updateProfile: () => Promise<{ matchedCount: number }>,
 ) {
+  const existing = await UserModel.findOne({ _id: id, role }).lean();
+  if (
+    existing &&
+    isQuickAccount(existing.username) &&
+    (password || username !== existing.username)
+  ) {
+    throw new UserError(
+      "This account is used on the sign-in page, so its username and password can't be changed."
+    );
+  }
+
   const previous = await UserModel.findOneAndUpdate(
     { _id: id, role },
     {
@@ -129,7 +166,7 @@ async function updateWithLogin(
     },
     { returnDocument: "before" },
   ).lean();
-  if (!previous) throw new Error("Login not found");
+  if (!previous) throw new UserError("Login not found.");
 
   try {
     assertMatched(await updateProfile());
@@ -145,6 +182,10 @@ async function updateWithLogin(
 }
 
 async function deleteLogin(id: string) {
+  const user = await UserModel.findById(id).lean();
+  if (user && isQuickAccount(user.username)) {
+    throw new UserError("This account is used on the sign-in page, so it can't be deleted.");
+  }
   await UserModel.deleteOne({ _id: id });
   await SessionModel.deleteMany({ userId: id });
 }
@@ -335,7 +376,7 @@ export const createStudent = async (
       classId: data.classId,
     });
     if (classItem && enrolled >= classItem.capacity) {
-      throw new Error("Class is full");
+      throw new UserError("That class is full.");
     }
 
     await createWithLogin("student", data.username, data.password, (id) =>
@@ -383,12 +424,12 @@ async function assertLessonAccess(user: CurrentUser, lessonId: number) {
     _id: lessonId,
     ...(user.role === "teacher" && { teacherId: user.id }),
   });
-  if (!allowed) throw new Error("Lesson not found or not yours");
+  if (!allowed) throw new UserError("You can only do this for your own lessons.");
 }
 
 async function assertExamAccess(user: CurrentUser, examId: number) {
   const exam = await ExamModel.findById(examId).lean();
-  if (!exam) throw new Error("Exam not found");
+  if (!exam) throw new UserError("Exam not found.");
   await assertLessonAccess(user, exam.lessonId);
 }
 
@@ -398,6 +439,7 @@ export const createExam = async (
 ) =>
   mutate(["admin", "teacher"], async (user) => {
     const { title, startTime, endTime, lessonId } = examSchema.parse(input);
+    if (endTime <= startTime) throw new UserError("The end must be after the start!");
     await assertLessonAccess(user, lessonId);
     await ExamModel.create({
       _id: await nextId("Exam"),
@@ -417,6 +459,7 @@ export const updateExam = async (
       .required({ id: true })
       .parse(input);
     await assertExamAccess(user, id);
+    if (endTime <= startTime) throw new UserError("The end must be after the start!");
     await assertLessonAccess(user, lessonId);
     await ExamModel.updateOne(
       { _id: id },
@@ -430,4 +473,229 @@ export const deleteExam = async (currentState: CurrentState, data: FormData) =>
     await assertExamAccess(user, id);
     await ExamModel.deleteOne({ _id: id });
     await ResultModel.updateMany({ examId: id }, { examId: null });
+  });
+
+/* PARENTS */
+
+const parentFields = (data: ParentSchema) => ({
+  username: data.username,
+  name: data.name,
+  surname: data.surname,
+  email: data.email || null,
+  phone: data.phone,
+  address: data.address,
+});
+
+export const createParent = async (currentState: CurrentState, input: unknown) =>
+  mutate(["admin"], async () => {
+    const data = parentSchema.parse(input);
+    await createWithLogin("parent", data.username, data.password, (id) =>
+      ParentModel.create({ _id: id, ...parentFields(data) })
+    );
+  });
+
+export const updateParent = async (currentState: CurrentState, input: unknown) =>
+  mutate(["admin"], async () => {
+    const data = parentSchema.required({ id: true }).parse(input);
+    await updateWithLogin("parent", data.id, data.username, data.password, () =>
+      ParentModel.updateOne({ _id: data.id }, parentFields(data), {
+        runValidators: true,
+      })
+    );
+  });
+
+export const deleteParent = async (currentState: CurrentState, data: FormData) =>
+  mutate(["admin"], async () => {
+    const id = String(data.get("id"));
+    await assertExists(ParentModel, id);
+    await assertUnused(StudentModel, { parentId: id });
+    await deleteLogin(id);
+    await ParentModel.deleteOne({ _id: id });
+  });
+
+/* LESSONS, ASSIGNMENTS, RESULTS, EVENTS, ANNOUNCEMENTS */
+
+/** Creates the record, or updates it when the form carried an id. */
+async function save(
+  model: Model<any>,
+  id: number | undefined,
+  fields: Record<string, unknown>
+) {
+  if (id === undefined) {
+    await model.create({ _id: await nextId(model.modelName), ...fields });
+  } else {
+    assertMatched(
+      await model.updateOne({ _id: id }, fields, { runValidators: true })
+    );
+  }
+}
+
+export const saveLesson = async (currentState: CurrentState, input: unknown) =>
+  mutate(["admin"], async () => {
+    const { id, ...fields } = lessonSchema.parse(input);
+    await assertExists(SubjectModel, fields.subjectId);
+    await assertExists(ClassModel, fields.classId);
+    await assertExists(TeacherModel, fields.teacherId);
+    await save(LessonModel, id, fields);
+  });
+
+export const deleteLesson = async (currentState: CurrentState, data: FormData) =>
+  mutate(["admin"], async () => {
+    const id = numericId(data);
+    await assertUnused(ExamModel, { lessonId: id });
+    await assertUnused(AssignmentModel, { lessonId: id });
+    await assertUnused(AttendanceModel, { lessonId: id });
+    await LessonModel.deleteOne({ _id: id });
+  });
+
+async function assertAssignmentAccess(user: CurrentUser, id: number) {
+  const assignment = await AssignmentModel.findById(id).lean();
+  if (!assignment) throw new UserError("Assignment not found.");
+  await assertLessonAccess(user, assignment.lessonId);
+}
+
+export const saveAssignment = async (
+  currentState: CurrentState,
+  input: unknown
+) =>
+  mutate(["admin", "teacher"], async (user) => {
+    const { id, ...fields } = assignmentSchema.parse(input);
+    if (id !== undefined) await assertAssignmentAccess(user, id);
+    await assertLessonAccess(user, fields.lessonId);
+    await save(AssignmentModel, id, fields);
+  });
+
+export const deleteAssignment = async (
+  currentState: CurrentState,
+  data: FormData
+) =>
+  mutate(["admin", "teacher"], async (user) => {
+    const id = numericId(data);
+    await assertAssignmentAccess(user, id);
+    await AssignmentModel.deleteOne({ _id: id });
+    await ResultModel.updateMany({ assignmentId: id }, { assignmentId: null });
+  });
+
+async function assertResultAccess(user: CurrentUser, id: number) {
+  const result = await ResultModel.findById(id).lean();
+  if (!result) throw new UserError("Result not found.");
+  if (result.examId) await assertExamAccess(user, result.examId);
+  else if (result.assignmentId) {
+    await assertAssignmentAccess(user, result.assignmentId);
+  } else if (user.role !== "admin") {
+    throw new UserError("Only an admin can change this result.");
+  }
+}
+
+export const saveResult = async (currentState: CurrentState, input: unknown) =>
+  mutate(["admin", "teacher"], async (user) => {
+    const { id, studentId, assessment, score } = resultSchema.parse(input);
+    if (id !== undefined) await assertResultAccess(user, id);
+
+    const [kind, rawId] = assessment.split(":");
+    const examId = kind === "exam" ? Number(rawId) : null;
+    const assignmentId = kind === "assignment" ? Number(rawId) : null;
+    if (examId) await assertExamAccess(user, examId);
+    if (assignmentId) await assertAssignmentAccess(user, assignmentId);
+    await assertExists(StudentModel, studentId);
+    if (id === undefined) {
+      const assessed = examId
+        ? await ExamModel.findById(examId).lean()
+        : await AssignmentModel.findById(assignmentId).lean();
+      const student = await StudentModel.findById(studentId).lean();
+      const lesson = await LessonModel.findById(assessed?.lessonId).lean();
+      if (lesson?.classId !== student?.classId) {
+        throw new UserError("That student isn't in the class this was set for.");
+      }
+    }
+
+    await save(ResultModel, id, { studentId, score, examId, assignmentId });
+  });
+
+export const deleteResult = async (currentState: CurrentState, data: FormData) =>
+  mutate(["admin", "teacher"], async (user) => {
+    const id = numericId(data);
+    await assertResultAccess(user, id);
+    await ResultModel.deleteOne({ _id: id });
+  });
+
+export const saveEvent = async (currentState: CurrentState, input: unknown) =>
+  mutate(["admin"], async () => {
+    const { id, ...fields } = eventSchema.parse(input);
+    if (fields.classId !== null) await assertExists(ClassModel, fields.classId);
+    await save(EventModel, id, fields);
+  });
+
+export const deleteEvent = async (currentState: CurrentState, data: FormData) =>
+  mutate(["admin"], async () => {
+    await EventModel.deleteOne({ _id: numericId(data) });
+  });
+
+export const saveAnnouncement = async (
+  currentState: CurrentState,
+  input: unknown
+) =>
+  mutate(["admin"], async () => {
+    const { id, ...fields } = announcementSchema.parse(input);
+    if (fields.classId !== null) await assertExists(ClassModel, fields.classId);
+    await save(AnnouncementModel, id, fields);
+  });
+
+export const deleteAnnouncement = async (
+  currentState: CurrentState,
+  data: FormData
+) =>
+  mutate(["admin"], async () => {
+    await AnnouncementModel.deleteOne({ _id: numericId(data) });
+  });
+
+/* ATTENDANCE */
+
+/** Saves the register for one lesson on one day, replacing any earlier marks. */
+export const saveAttendance = async (
+  currentState: CurrentState,
+  formData: FormData
+) =>
+  mutate(["admin", "teacher"], async (user) => {
+    const data = attendanceSchema.parse({
+      lessonId: formData.get("lessonId"),
+      date: formData.get("date"),
+      present: formData.getAll("present"),
+    });
+    await assertLessonAccess(user, data.lessonId);
+    const lesson = (await LessonModel.findById(data.lessonId).lean())!;
+
+    const [y, m, d] = data.date.split("-").map(Number);
+    const start = new Date(y, m - 1, d);
+    const end = new Date(y, m - 1, d + 1);
+    if (DAYS[start.getDay() - 1] !== lesson.day) {
+      throw new UserError("This lesson isn't on that day.");
+    }
+    if (start > new Date()) throw new UserError("That day hasn't happened yet.");
+
+    const students = await StudentModel.find({ classId: lesson.classId })
+      .select("_id")
+      .lean();
+    for (const { _id: studentId } of students) {
+      const present = data.present.includes(studentId);
+      const filter = {
+        studentId,
+        lessonId: lesson._id,
+        date: { $gte: start, $lt: end },
+      };
+      const { matchedCount } = await AttendanceModel.updateMany(filter, { present });
+      if (matchedCount === 0) {
+        await AttendanceModel.create({
+          _id: await nextId("Attendance"),
+          studentId,
+          lessonId: lesson._id,
+          date: new Date(
+            y, m - 1, d,
+            lesson.startTime.getHours(),
+            lesson.startTime.getMinutes()
+          ),
+          present,
+        });
+      }
+    }
   });

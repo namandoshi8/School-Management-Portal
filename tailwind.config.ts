@@ -1,25 +1,38 @@
 import type { Config } from "tailwindcss";
 
+// Every colour is a variable set per look in globals.css, so components never
+// need to know whether they are drawn as Campus or Orbit.
+const token = (name: string) => `var(--${name})`;
+
 const config: Config = {
-  content: [
-    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
-  ],
+  content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
-      backgroundImage: {
-        "gradient-radial": "radial-gradient(var(--tw-gradient-stops))",
-        "gradient-conic":
-          "conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))",
-      },
       colors: {
-        Sky: "#C3EBFA",
-        SkyLight: "#EDF9FD",
-        Purple: "#CFCEFF",
-        PurpleLight: "#F1F0FF",
-        Yellow: "#FAE27C",
-        YellowLight: "#FEFCE8",
+        ground: token("ground"),
+        panel: token("panel"),
+        raised: token("raised"),
+        ink: token("ink"),
+        muted: token("muted"),
+        line: token("line"),
+        edge: token("edge"),
+        hue: token("hue"),
+        tint: token("tint"),
+        "on-tint": token("on-tint"),
+        accent: token("accent"),
+        "accent-ink": token("accent-ink"),
+        soft: token("soft"),
+        "soft-ink": token("soft-ink"),
+        pick: token("pick"),
+        "pick-ink": token("pick-ink"),
+        danger: token("danger"),
+        "danger-ink": token("danger-ink"),
+      },
+      fontFamily: { display: token("display"), sans: token("body") },
+      borderRadius: {
+        panel: token("panel-radius"),
+        control: token("control-radius"),
+        field: "8px",
       },
     },
   },

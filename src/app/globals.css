@@ -2,107 +2,240 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-look="campus"] {
+  color-scheme: light;
+  --ground: #f5f7fa;
+  --panel: #ffffff;
+  --raised: #f1f4f9;
+  --ink: #14213d;
+  --muted: #56627a;
+  --line: #dde3ec;
+  --accent: #1f4fbf;
+  --accent-ink: #ffffff;
+  --soft: #e3ecfc;
+  --soft-ink: #173d96;
+  --pick: #1f4fbf;
+  --pick-ink: #ffffff;
+  --danger: #b3261e;
+  --danger-ink: #ffffff;
+  --edge: var(--line);
+  --panel-radius: 12px;
+  --control-radius: 8px;
+  --display: var(--font-public), system-ui, sans-serif;
+  --body: var(--font-public), system-ui, sans-serif;
+}
+
+[data-look="orbit"] {
+  color-scheme: dark;
+  --ground: #0b2a33;
+  --panel: #103640;
+  --raised: #17434f;
+  --ink: #eefbfc;
+  --muted: #b5dbe1;
+  --line: #265561;
+  --accent: #ff8a73;
+  --accent-ink: #0b2a33;
+  --soft: #a9e2ea;
+  --soft-ink: #0b2a33;
+  --pick: #ffe08a;
+  --pick-ink: #0b2a33;
+  --danger: #ffb3a5;
+  --danger-ink: #0b2a33;
+  --edge: transparent;
+  --panel-radius: 18px;
+  --control-radius: 999px;
+  --display: var(--font-sora), system-ui, sans-serif;
+  --body: var(--font-inter), system-ui, sans-serif;
+}
+
+/* A coloured sidebar for Campus. */
+[data-look="campus"] .side {
+  --panel: #1f2f7a;
+  --raised: #2e409a;
+  --ink: #ffffff;
+  --muted: #c9d3fb;
+  --line: #3a4ca6;
+  --edge: #3a4ca6;
+  --soft: #ffffff;
+  --soft-ink: #1f2f7a;
+  --pick: #ffd25f;
+}
+
+/* Six colours for classes, subjects, people and sections. */
+.hue-1 { --hue: #2563eb; }
+.hue-2 { --hue: #dd4f2a; }
+.hue-3 { --hue: #0b857a; }
+.hue-4 { --hue: #7048e8; }
+.hue-5 { --hue: #b86e00; }
+.hue-6 { --hue: #cf2f6b; }
+[class*="hue-"] {
+  --tint: color-mix(in srgb, var(--hue) 14%, #ffffff);
+  --on-tint: color-mix(in srgb, var(--hue) 45%, #0b1533);
+}
+[data-look="orbit"] [class*="hue-"] {
+  --tint: color-mix(in srgb, var(--hue) 30%, #103640);
+  --on-tint: #eefbfc;
+}
+
+@layer base {
+  body {
+    @apply bg-ground text-ink font-sans;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-semibold;
+  }
+  :focus-visible {
+    outline: 3px solid var(--pick);
+    outline-offset: 2px;
+  }
+  input[type="range"],
+  input[type="checkbox"] {
+    accent-color: var(--accent);
+  }
+}
+
+@layer components {
+  .panel {
+    @apply bg-panel text-ink rounded-panel border border-edge p-5;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 min-h-11 px-5 rounded-control bg-accent text-accent-ink font-semibold transition hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-quiet {
+    @apply inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-control border border-edge bg-raised text-ink font-medium transition active:scale-95 enabled:hover:bg-soft enabled:hover:text-soft-ink disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-icon {
+    @apply inline-flex items-center justify-center w-10 h-10 rounded-control bg-raised text-ink transition hover:bg-soft hover:text-soft-ink hover:scale-110 active:scale-95;
+  }
+  .field {
+    @apply w-full min-h-11 rounded-field border border-line bg-panel text-ink px-3 py-2 text-base;
+  }
+}
+
+/* Motion. Entrances fill backwards only: a finished transform would trap the
+   fixed dialogs that open from inside panels and table rows. */
+@keyframes enter {
+  from { opacity: 0; transform: translateY(14px); }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.6); }
+  60% { transform: scale(1.08); }
+}
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+@keyframes build {
+  from { opacity: 0; transform: translateY(70px); }
+  70% { opacity: 1; transform: translateY(-7px); }
+}
+@keyframes drift {
+  from { transform: translateX(-14px); }
+  to { transform: translateX(26px); }
+}
+@keyframes sway {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+@keyframes drive {
+  0% { transform: translate(0, 0); opacity: 0; }
+  6% { opacity: 1; }
+  94% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)); opacity: 0; }
+}
+@keyframes bob {
+  50% { transform: translateY(-6px) rotate(-2deg); }
+}
+
+.panel,
+.tile {
+  animation: enter 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.grid > .panel:nth-child(2),
+.tile:nth-child(2) { animation-delay: 80ms; }
+.grid > .panel:nth-child(3),
+.tile:nth-child(3) { animation-delay: 160ms; }
+.tile:nth-child(4) { animation-delay: 240ms; }
+tbody tr { animation: enter 0.4s ease-out backwards; }
+tbody tr:nth-child(2) { animation-delay: 40ms; }
+tbody tr:nth-child(3) { animation-delay: 80ms; }
+tbody tr:nth-child(4) { animation-delay: 120ms; }
+tbody tr:nth-child(5) { animation-delay: 160ms; }
+tbody tr:nth-child(n + 6) { animation-delay: 200ms; }
+.pop { animation: pop 0.5s ease-out backwards; }
+[role="dialog"] { animation: pop 0.28s ease-out backwards; }
+.grow-x {
+  transform-origin: left;
+  animation: grow-x 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.2s backwards;
+}
+.lift { transition: transform 0.2s, box-shadow 0.2s; }
+.lift:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgb(20 33 61 / 0.14); }
+
+.role-card {
+  animation: enter 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+.role-card:hover:enabled {
+  transform: translateY(-5px);
+  border-color: var(--hue);
+  box-shadow: 0 14px 28px color-mix(in srgb, var(--hue) 28%, transparent);
+}
+.role-card:active:enabled { transform: scale(0.97); }
+.role-card:hover:enabled svg { animation: bob 0.9s ease-in-out infinite; }
+
+/* The campus picture. */
+[data-look="campus"] .sky {
+  background: linear-gradient(#a9d8ff, #e4f4ff 75%);
+}
+.building { animation: build 0.8s ease-out backwards; }
+.window { transition: fill 0.5s; }
+.sun { transition: transform 0.6s ease-out; }
+.cloud { animation: drift 11s ease-in-out infinite alternate; }
+.tree {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: sway 3.5s ease-in-out infinite alternate;
+}
+.bus { animation: drive 13s linear 1.5s infinite backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* react-calendar */
 .react-calendar {
   width: 100% !important;
   border: none !important;
-  font-family: "Inter", sans-serif !important;
+  background: transparent !important;
+  font-family: inherit !important;
 }
-
-.react-calendar__navigation__label__labelText {
-  font-weight: 600;
+.react-calendar button {
+  color: var(--ink) !important;
+  border-radius: 10px;
 }
-
-.react-calendar__tile--active {
-  background-color: #c3ebfa !important;
-  color: black !important;
+.react-calendar button:enabled:hover,
+.react-calendar button:enabled:focus {
+  background: var(--raised) !important;
 }
-
-.rbc-btn-group:first-child {
-  display: none !important;
+.react-calendar .react-calendar__navigation__arrow {
+  min-width: 36px;
 }
-
-.rbc-toolbar-label {
-  text-align: right !important;
-  padding: 0px 20px !important;
+.react-calendar__month-view__weekdays abbr {
+  text-decoration: none;
+  color: var(--muted);
 }
-
-.rbc-btn-group:last-child {
-  font-size: 13px !important;
+.react-calendar__month-view__days__day--neighboringMonth {
+  opacity: 0.6;
 }
-
-.rbc-btn-group:last-child button {
-  border: none !important;
-  background-color: #f1f0ff !important;
-  margin-left: 2px !important;
+.react-calendar__tile--now {
+  background: var(--raised) !important;
 }
-
-.rbc-toolbar button.rbc-active {
-  background-color: #dbdafe !important;
-  box-shadow: none !important;
-}
-
-.rbc-time-view {
-  border-color: #eee !important;
-}
-
-.rbc-time-header {
-  display: none !important;
-}
-
-.rbc-time-content {
-  border: none !important;
-}
-
-.rbc-time-gutter.rbc-time-column {
-  font-size: 12px !important;
-}
-
-.rbc-time-gutter.rbc-time-column .rbc-timeslot-group {
-  padding: 0px 20px !important;
-}
-
-.rbc-timeslot-group {
-  background-color: #f7fdff !important;
-}
-
-.rbc-day-slot {
-  font-size: 14px !important;
-}
-
-.rbc-event {
-  border: none !important;
-  color: black !important;
-  padding: 10px !important;
-  margin: 10px !important;
-  width: 99% !important;
-}
-
-.rbc-event:nth-child(1) {
-  background-color: #e2f8ff !important;
-}
-.rbc-event:nth-child(2) {
-  background-color: #fefce8 !important;
-}
-.rbc-event:nth-child(3) {
-  background-color: #f2f1ff !important;
-}
-.rbc-event:nth-child(4) {
-  background-color: #fdf2fb !important;
-}
-.rbc-event:nth-child(5) {
-  background-color: #e2f8ff !important;
-}
-.rbc-event:nth-child(6) {
-  background-color: #fefce8 !important;
-}
-.rbc-event:nth-child(7) {
-  background-color: #f2f1ff !important;
-}
-.rbc-event:nth-child(8) {
-  background-color: #fdf2fb !important;
-}
-
-.rbc-event-label {
-  color: gray !important;
-  margin-bottom: 5px;
+.react-calendar .react-calendar__tile--active {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
 }

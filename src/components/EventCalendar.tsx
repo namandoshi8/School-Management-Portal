@@ -1,49 +1,28 @@
 "use client";
 
-import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Calendar from "react-calendar";
 import "react-calendar/dist/Calendar.css";
 
-type ValuePiece = Date | null;
+const pad = (n: number) => String(n).padStart(2, "0");
 
-type Value = ValuePiece | [ValuePiece, ValuePiece];
-
-// TEMPORARY
-// const events = [
-//   {
-//     id: 1,
-//     title: "Lorem ipsum dolor",
-//     time: "12:00 PM - 2:00 PM",
-//     description: "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
-//   },
-//   {
-//     id: 2,
-//     title: "Lorem ipsum dolor",
-//     time: "12:00 PM - 2:00 PM",
-//     description: "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
-//   },
-//   {
-//     id: 3,
-//     title: "Lorem ipsum dolor",
-//     time: "12:00 PM - 2:00 PM",
-//     description: "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
-//   },
-// ];
-
+/** Picking a day puts it in the URL, which EventList reads on the server. */
 function EventCalendar() {
-  const [value, onChange] = useState<Value>(new Date());
-
   const router = useRouter();
+  const date = useSearchParams().get("date");
 
-  useEffect(() => {
-    if (value instanceof Date) {
-      router.push(`?date=${value}`);
-    }
-  }, [value, router]);
-
-  return <Calendar onChange={onChange} value={value} />;
+  return (
+    <Calendar
+      locale="en-GB"
+      value={date ? new Date(`${date}T00:00`) : new Date()}
+      onClickDay={(day) =>
+        router.push(
+          `?date=${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`,
+          { scroll: false }
+        )
+      }
+    />
+  );
 }
 
 export default EventCalendar;

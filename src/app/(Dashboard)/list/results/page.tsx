@@ -1,31 +1,20 @@
-import FormModal from "@/components/FormModal";
-import Pagination from "@/components/Pagination";
+import FormContainer from "@/components/FormContainer";
+import ListPage from "@/components/ListPage";
 import Table from "@/components/Table";
-import TableSearch from "@/components/TableSearch";
-// import { resultsData, role } from "@/lib/data";
-import fetchUserRole from "@/lib/fetchUserRole";
 import connectDB from "@/lib/db/connect";
 import { AssignmentModel, ExamModel, ResultModel, StudentModel } from "@/lib/db/models";
 import type { Assignment, Class, Exam, Lesson, Result, Student, Subject, Teacher } from "@/lib/db/types";
 import { contains, parsePage, toPlain } from "@/lib/db/utils";
+import { formatDate, fullName } from "@/lib/format";
+import { studentFilter } from "@/lib/scope";
+import { requireUser } from "@/lib/session";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import Image from "next/image";
-
-type ResultList = {
-  id: number;
-  title: string;
-  student: string;
-  score: number;
-  teacher: string;
-  class: string;
-  startTime: Date;
-};
 
 type WithLesson = {
-  lesson: Lesson & { subject: Subject; class: Class; teacher: Teacher };
+  lesson: (Lesson & { subject: Subject; class: Class; teacher: Teacher }) | null;
 };
 type PopulatedResult = Result & {
-  student: Student;
+  student: Student | null;
   exam: (Exam & WithLesson) | null;
   assignment: (Assignment & WithLesson) | null;
 };
@@ -42,7 +31,6 @@ const columns = [
   {
     header: "Score",
     accessor: "score",
-    className: "hidden md:table-cell",
   },
   {
     header: "Teacher",
@@ -70,33 +58,51 @@ async function ResultListPage({
 }: {
   searchParams: { [key: string]: string | undefined };
 }) {
-  const role = await fetchUserRole();
+  const user = await requireUser();
+  const { role } = user;
 
-  const renderRow = (item: ResultList) => (
-    <tr
-      key={item.id}
-      className="border-b border-gray-200 even:bg-slate-50 text-sm hover:bg-PurpleLight"
-    >
-      <td className="flex items-center gap-4 p-4">{item.title}</td>
-      <td>{item.student}</td>
-      <td className="hidden md:table-cell">{item.score}</td>
-      <td className="hidden md:table-cell">{item.teacher}</td>
-      <td className="hidden md:table-cell">{item.class}</td>
-      <td className="hidden md:table-cell">
-        {new Intl.DateTimeFormat("en-US").format(item.startTime)}
-      </td>
-      <td>
-        <div className="flex items-center gap-2">
-          {(role === "admin" || role === "teacher") && (
-            <>
-              <FormModal table="result" type="update" data={item} />
-              <FormModal table="result" type="delete" id={item.id} />
-            </>
-          )}
-        </div>
-      </td>
-    </tr>
-  );
+  const renderRow = (item: PopulatedResult) => {
+    // The exam or assignment may have been deleted since.
+    const assessment = item.exam ?? item.assignment;
+    const lesson = assessment?.lesson;
+    return (
+      <tr key={item.id} className="border-b border-line last:border-0 hover:bg-raised">
+        <td className="py-3 pr-4 font-medium">{assessment?.title ?? "Removed"}</td>
+        <td className="py-3 pr-4">{fullName(item.student)}</td>
+        <td className="py-3 pr-4 font-semibold tabular-nums">{item.score}</td>
+        <td className="hidden py-3 pr-4 md:table-cell">{fullName(lesson?.teacher)}</td>
+        <td className="hidden py-3 pr-4 md:table-cell">{lesson?.class?.name}</td>
+        <td className="hidden py-3 pr-4 md:table-cell">
+          {item.exam
+            ? formatDate(item.exam.startTime)
+            : item.assignment && formatDate(item.assignment.dueDate)}
+        </td>
+        <td className="py-3 pr-4">
+          <div className="flex items-center gap-2">
+            {(role === "admin" ||
+              (role === "teacher" && lesson?.teacherId === user.id)) && (
+              <>
+                <FormContainer
+                  table="result"
+                  type="update"
+                  data={{
+                    id: item.id,
+                    studentId: item.studentId,
+                    score: item.score,
+                    assessment: item.exam
+                      ? `exam:${item.exam.id}`
+                      : item.assignment && `assignment:${item.assignment.id}`,
+                    labels: { studentId: fullName(item.student) },
+                  }}
+                />
+                <FormContainer table="result" type="delete" id={item.id} />
+              </>
+            )}
+          </div>
+        </td>
+      </tr>
+    );
+  };
 
   await connectDB();
   const { page, ...queryParams } = searchParams;
@@ -139,6 +145,12 @@ async function ResultListPage({
     }
   }
 
+  if (role === "student" || role === "parent") {
+    query.$and = [
+      { studentId: { $in: await StudentModel.distinct("_id", studentFilter(user)) } },
+    ];
+  }
+
   const [resultData, count] = await Promise.all([
     ResultModel.find(query)
       .populate([
@@ -152,55 +164,28 @@ async function ResultListPage({
           populate: { path: "lesson", populate: ["subject", "class", "teacher"] },
         },
       ])
-      .sort({ _id: 1 })
+      .sort({ _id: -1 })
       .skip(skip)
       .limit(ITEM_PER_PAGE)
       .lean(),
     ResultModel.countDocuments(query),
   ]);
 
-  const resultsDatas = toPlain<PopulatedResult[]>(resultData).map((result) => {
-    const assessment = result.exam || result.assignment;
-    if (!assessment) return null;
-
-    const isExam = "startTime" in assessment;
-
-    return {
-      id: result.id,
-      title: assessment.title,
-      student: result.student.name,
-      score: result.score,
-      teacher: assessment.lesson.teacher.name,
-      class: assessment.lesson.class.name,
-      startTime: isExam ? assessment.startTime : assessment.startDate,
-    };
-  });
-
   return (
-    <div className="bg-white p-4 rounded-md flex-1 m-4 mt-0">
-      {/* TOP */}
-      <div className="flex items-center justify-between">
-        <h1 className="hidden md:block text-lg font-semibold">All Results</h1>
-        <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
-          <TableSearch />
-          <div className="flex items-center gap-4 self-end">
-            <button className="w-8 h-8 flex items-center justify-center rounded-full bg-Yellow">
-              <Image src="/filter.png" alt="" width={14} height={14} />
-            </button>
-            <button className="w-8 h-8 flex items-center justify-center rounded-full bg-Yellow">
-              <Image src="/sort.png" alt="" width={14} height={14} />
-            </button>
-            {(role === "admin" || role === "teacher") && (
-              <FormModal table="result" type="create" />
-            )}
-          </div>
-        </div>
-      </div>
-      {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={resultsDatas} />
-      {/* PAGINATION */}
-      <Pagination page={p} count={count} />
-    </div>
+    <ListPage
+      title="Results"
+      page={p}
+      count={count}
+      action={(role === "admin" || role === "teacher") && <FormContainer table="result" type="create" />}
+    >
+      <Table
+        columns={
+          role === "admin" || role === "teacher" ? columns : columns.slice(0, -1)
+        }
+        renderRow={renderRow}
+        data={toPlain<PopulatedResult[]>(resultData)}
+      />
+    </ListPage>
   );
 }
 

@@ -1,31 +1,26 @@
-import FormModal from "@/components/FormModal";
-import Pagination from "@/components/Pagination";
+import FormContainer from "@/components/FormContainer";
+import ListPage from "@/components/ListPage";
 import Table from "@/components/Table";
-import TableSearch from "@/components/TableSearch";
 import fetchUserRole from "@/lib/fetchUserRole";
-// import { lessonsData, role } from "@/lib/data";
 import connectDB from "@/lib/db/connect";
 import { LessonModel, ClassModel, SubjectModel, TeacherModel } from "@/lib/db/models";
 import type { Class, Lesson, Subject, Teacher } from "@/lib/db/types";
 import { contains, parseId, parsePage, toPlain } from "@/lib/db/utils";
+import { formatTime, fullName } from "@/lib/format";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import Image from "next/image";
-
-// type Lesson = {
-//   id: number;
-//   subject: string;
-//   class: string;
-//   teacher: string;
-// };
 
 const columns = [
   {
-    header: "Subject Name",
+    header: "Subject",
     accessor: "name",
   },
   {
     header: "Class",
     accessor: "class",
+  },
+  {
+    header: "When",
+    accessor: "when",
   },
   {
     header: "Teacher",
@@ -51,17 +46,32 @@ async function LessonListPage({
   const renderRow = (item: LessonList) => (
     <tr
       key={item.id}
-      className="border-b border-gray-200 even:bg-slate-50 text-sm hover:bg-PurpleLight"
+      className="border-b border-line last:border-0 hover:bg-raised"
     >
-      <td className="flex items-center gap-4 p-4">{item.subject.name}</td>
-      <td>{item.class.name}</td>
-      <td className="hidden md:table-cell">{item.teacher.name}</td>
-      <td>
+      <td className="py-3 pr-4 font-medium">{item.subject?.name ?? item.name}</td>
+      <td className="py-3 pr-4">{item.class?.name}</td>
+      <td className="py-3 pr-4 capitalize">
+        {item.day.toLowerCase()}{" "}
+        <span className="block text-sm normal-case tabular-nums text-muted">
+          {formatTime(item.startTime)} to {formatTime(item.endTime)}
+        </span>
+      </td>
+      <td className="hidden py-3 pr-4 md:table-cell">{fullName(item.teacher)}</td>
+      <td className="py-3 pr-4">
         <div className="flex items-center gap-2">
           {role === "admin" && (
             <>
-              <FormModal table="lesson" type="update" data={item} />
-              <FormModal table="lesson" type="delete" id={item.id} />
+              <FormContainer table="lesson" type="update" data={{
+                  id: item.id,
+                  name: item.name,
+                  day: item.day,
+                  startTime: item.startTime,
+                  endTime: item.endTime,
+                  subjectId: item.subjectId,
+                  classId: item.classId,
+                  teacherId: item.teacherId,
+                }} />
+              <FormContainer table="lesson" type="delete" id={item.id} />
             </>
           )}
         </div>
@@ -113,28 +123,18 @@ async function LessonListPage({
   ]);
 
   return (
-    <div className="bg-white p-4 rounded-md flex-1 m-4 mt-0">
-      {/* TOP */}
-      <div className="flex items-center justify-between">
-        <h1 className="hidden md:block text-lg font-semibold">All Lessons</h1>
-        <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
-          <TableSearch />
-          <div className="flex items-center gap-4 self-end">
-            <button className="w-8 h-8 flex items-center justify-center rounded-full bg-Yellow">
-              <Image src="/filter.png" alt="" width={14} height={14} />
-            </button>
-            <button className="w-8 h-8 flex items-center justify-center rounded-full bg-Yellow">
-              <Image src="/sort.png" alt="" width={14} height={14} />
-            </button>
-            {role === "admin" && <FormModal table="lesson" type="create" />}
-          </div>
-        </div>
-      </div>
-      {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={toPlain<LessonList[]>(lessonData)} />
-      {/* PAGINATION */}
-      <Pagination page={p} count={count} />
-    </div>
+    <ListPage
+      title="Lessons"
+      page={p}
+      count={count}
+      action={role === "admin" && <FormContainer table="lesson" type="create" />}
+    >
+      <Table
+        columns={columns}
+        renderRow={renderRow}
+        data={toPlain<LessonList[]>(lessonData)}
+      />
+    </ListPage>
   );
 }
 

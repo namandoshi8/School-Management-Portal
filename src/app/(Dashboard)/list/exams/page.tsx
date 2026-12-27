@@ -1,33 +1,19 @@
 import FormContainer from "@/components/FormContainer";
-import Pagination from "@/components/Pagination";
+import ListPage from "@/components/ListPage";
 import Table from "@/components/Table";
-import TableSearch from "@/components/TableSearch";
-// import { examsData, role } from "@/lib/data";
 import connectDB from "@/lib/db/connect";
 import { ExamModel, LessonModel, SubjectModel } from "@/lib/db/models";
 import type { Class, Exam, Lesson, Subject, Teacher } from "@/lib/db/types";
 import { contains, parseId, parsePage, toPlain } from "@/lib/db/utils";
-import fetchUserRole from "@/lib/fetchUserRole";
+import { formatDate, formatTime, fullName } from "@/lib/format";
+import { classIdsFor } from "@/lib/scope";
+import { requireUser } from "@/lib/session";
 import { ITEM_PER_PAGE } from "@/lib/settings";
-import Image from "next/image";
-
-// type Exam = {
-//   id: number;
-//   subject: string;
-//   class: string;
-//   teacher: string;
-//   date: string;
-// };
 
 const columns = [
-  {
-    header: "Subject Name",
-    accessor: "name",
-  },
-  {
-    header: "Class",
-    accessor: "class",
-  },
+  { header: "Title", accessor: "title" },
+  { header: "Subject", accessor: "subject" },
+  { header: "Class", accessor: "class", className: "hidden sm:table-cell" },
   {
     header: "Teacher",
     accessor: "teacher",
@@ -36,7 +22,6 @@ const columns = [
   {
     header: "Date",
     accessor: "date",
-    className: "hidden md:table-cell",
   },
   {
     header: "Actions",
@@ -45,7 +30,7 @@ const columns = [
 ];
 
 type ExamList = Exam & {
-  lesson: { subject: Subject; class: Class; teacher: Teacher };
+  lesson: (Lesson & { subject: Subject; class: Class; teacher: Teacher }) | null;
 };
 
 async function ExamListPage({
@@ -53,26 +38,36 @@ async function ExamListPage({
 }: {
   searchParams: { [key: string]: string | undefined };
 }) {
-  const role = await fetchUserRole();
+  const user = await requireUser();
+  const { role } = user;
 
   const renderRow = (item: ExamList) => (
     <tr
       key={item.id}
-      className="border-b border-gray-200 even:bg-slate-50 text-sm hover:bg-PurpleLight"
+      className="border-b border-line last:border-0 hover:bg-raised"
     >
-      <td className="flex items-center gap-4 p-4">
-        {item.lesson.subject.name}
+      <td className="py-3 pr-4 font-medium">
+        {item.title}
       </td>
-      <td>{item.lesson.class.name}</td>
-      <td className="hidden md:table-cell">{item.lesson.teacher.name}</td>
-      <td className="hidden md:table-cell">
-        {new Intl.DateTimeFormat("en-US").format(item.startTime)}
+      <td className="py-3 pr-4">{item.lesson?.subject?.name}</td>
+      <td className="hidden py-3 pr-4 sm:table-cell">{item.lesson?.class?.name}</td>
+      <td className="hidden py-3 pr-4 md:table-cell">{fullName(item.lesson?.teacher)}</td>
+      <td className="whitespace-nowrap py-3 pr-4">
+        {formatDate(item.startTime)}
+        <span className="block text-sm text-muted">{formatTime(item.startTime)}</span>
       </td>
-      <td>
+      <td className="py-3 pr-4">
         <div className="flex items-center gap-2">
-          {(role === "admin" || role === "teacher") && (
+          {(role === "admin" ||
+            (role === "teacher" && item.lesson?.teacherId === user.id)) && (
             <>
-              <FormContainer table="exam" type="update" data={item} />
+              <FormContainer table="exam" type="update" data={{
+                  id: item.id,
+                  title: item.title,
+                  lessonId: item.lessonId,
+                  startTime: item.startTime,
+                  endTime: item.endTime,
+                }} />
               <FormContainer table="exam" type="delete" id={item.id} />
             </>
           )}
@@ -93,9 +88,18 @@ async function ExamListPage({
       if (value !== undefined) {
         switch (key) {
           case "search":
-            lessonFilter.subjectId = {
-              $in: await SubjectModel.distinct("_id", { name: contains(value) }),
-            };
+            query.$or = [
+              { title: contains(value) },
+              {
+                lessonId: {
+                  $in: await LessonModel.distinct("_id", {
+                    subjectId: {
+                      $in: await SubjectModel.distinct("_id", { name: contains(value) }),
+                    },
+                  }),
+                },
+              },
+            ];
             break;
           case "classId":
             lessonFilter.classId = parseId(value);
@@ -110,6 +114,10 @@ async function ExamListPage({
     }
   }
 
+  if (role === "student" || role === "parent") {
+    lessonFilter.$and = [{ classId: { $in: await classIdsFor(user) } }];
+  }
+
   if (Object.keys(lessonFilter).length > 0) {
     query.lessonId = { $in: await LessonModel.distinct("_id", lessonFilter) };
   }
@@ -117,7 +125,7 @@ async function ExamListPage({
   const [examData, count] = await Promise.all([
     ExamModel.find(query)
       .populate({ path: "lesson", populate: ["subject", "class", "teacher"] })
-      .sort({ _id: 1 })
+      .sort({ startTime: -1, _id: -1 })
       .skip(skip)
       .limit(ITEM_PER_PAGE)
       .lean(),
@@ -125,30 +133,20 @@ async function ExamListPage({
   ]);
 
   return (
-    <div className="bg-white p-4 rounded-md flex-1 m-4 mt-0">
-      {/* TOP */}
-      <div className="flex items-center justify-between">
-        <h1 className="hidden md:block text-lg font-semibold">All Exams</h1>
-        <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
-          <TableSearch />
-          <div className="flex items-center gap-4 self-end">
-            <button className="w-8 h-8 flex items-center justify-center rounded-full bg-Yellow">
-              <Image src="/filter.png" alt="" width={14} height={14} />
-            </button>
-            <button className="w-8 h-8 flex items-center justify-center rounded-full bg-Yellow">
-              <Image src="/sort.png" alt="" width={14} height={14} />
-            </button>
-            {(role === "admin" || role === "teacher") && (
-              <FormContainer table="exam" type="create" />
-            )}
-          </div>
-        </div>
-      </div>
-      {/* LIST */}
-      <Table columns={columns} renderRow={renderRow} data={toPlain<ExamList[]>(examData)} />
-      {/* PAGINATION */}
-      <Pagination page={p} count={count} />
-    </div>
+    <ListPage
+      title="Exams"
+      page={p}
+      count={count}
+      action={(role === "admin" || role === "teacher") && <FormContainer table="exam" type="create" />}
+    >
+      <Table
+        columns={
+          role === "admin" || role === "teacher" ? columns : columns.slice(0, -1)
+        }
+        renderRow={renderRow}
+        data={toPlain<ExamList[]>(examData)}
+      />
+    </ListPage>
   );
 }
 
